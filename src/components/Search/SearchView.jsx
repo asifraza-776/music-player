@@ -10,6 +10,44 @@ function formatNumber(num) {
   return num.toString();
 }
 
+// Convert recorded audio Blob into 16kHz 16-bit mono PCM (base64) in-browser so Shazam works without server ffmpeg
+async function blobTo16kPcmBase64(blob) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!AudioCtx || !OfflineCtx) return null;
+
+  const ctx = new AudioCtx();
+  try {
+    const arrayBuffer = await blob.arrayBuffer();
+    const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+    const targetRate = 16000;
+    const frameCount = Math.max(1, Math.ceil(audioBuffer.duration * targetRate));
+    const offline = new OfflineCtx(1, frameCount, targetRate);
+    const source = offline.createBufferSource();
+    source.buffer = audioBuffer;
+    source.connect(offline.destination);
+    source.start(0);
+    const rendered = await offline.startRendering();
+    const float32 = rendered.getChannelData(0);
+    const int16 = new Int16Array(float32.length);
+    for (let i = 0; i < float32.length; i++) {
+      const s = Math.max(-1, Math.min(1, float32[i]));
+      int16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    const bytes = new Uint8Array(int16.buffer);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(binary);
+  } finally {
+    try {
+      await ctx.close();
+    } catch (e) {}
+  }
+}
+
 export default function SearchView() {
   const [activeTab, setActiveTab] = useState('artist'); // 'artist' | 'track' | 'album' | 'playlist'
   const [artistQuery, setArtistQuery] = useState('');
@@ -31,6 +69,7 @@ export default function SearchView() {
   const { openModal, showToast, pendingArtistSearch, setPendingArtistSearch } = useUI();
 
   const activeMicStreamRef = useRef(null);
+  const activeRecorderRef = useRef(null);
   const activeRecognitionRef = useRef(null);
   const micTimeoutRef = useRef(null);
   const micSessionRef = useRef(0);
@@ -42,6 +81,11 @@ export default function SearchView() {
       if (activeRecognitionRef.current) {
         try {
           activeRecognitionRef.current.abort();
+        } catch (e) {}
+      }
+      if (activeRecorderRef.current && activeRecorderRef.current.state === 'recording') {
+        try {
+          activeRecorderRef.current.stop();
         } catch (e) {}
       }
       if (activeMicStreamRef.current) {
@@ -169,8 +213,40 @@ export default function SearchView() {
 
   // Voice Search / Shazam Recognition
   const startVoiceSearch = async (tabType) => {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showToast('Microphone unavailable', 'Microphone access is not supported in this browser.', 'error');
+    // Second tap while recording: finish recording early and identify right away
+    if (listeningTab === tabType && activeRecorderRef.current && activeRecorderRef.current.state === 'recording') {
+      if (micTimeoutRef.current) clearTimeout(micTimeoutRef.current);
+      if (activeRecognitionRef.current) {
+        try {
+          activeRecognitionRef.current.stop();
+        } catch (e) {}
+      }
+      try {
+        activeRecorderRef.current.stop();
+      } catch (e) {}
+      return;
+    }
+
+    // Second tap while only SpeechRecognition is listening: cancel cleanly
+    if (listeningTab === tabType && activeRecognitionRef.current) {
+      micSessionRef.current++;
+      if (micTimeoutRef.current) clearTimeout(micTimeoutRef.current);
+      try {
+        activeRecognitionRef.current.abort();
+      } catch (e) {}
+      activeRecognitionRef.current = null;
+      setListeningTab(null);
+      return;
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const hasGetUserMedia = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+    if (!hasGetUserMedia && !SpeechRecognition) {
+      const secureHint = window.isSecureContext
+        ? 'Microphone access is not supported in this browser.'
+        : 'Microphone requires HTTPS or localhost.';
+      showToast('Microphone unavailable', secureHint, 'error');
       return;
     }
 
@@ -182,87 +258,129 @@ export default function SearchView() {
       } catch (e) {}
       activeRecognitionRef.current = null;
     }
+    if (activeRecorderRef.current && activeRecorderRef.current.state === 'recording') {
+      try {
+        activeRecorderRef.current.stop();
+      } catch (e) {}
+      activeRecorderRef.current = null;
+    }
     if (activeMicStreamRef.current) {
       activeMicStreamRef.current.getTracks().forEach((t) => t.stop());
       activeMicStreamRef.current = null;
     }
 
     setListeningTab(tabType);
+    const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
     let speechDetected = false;
-    let mediaRecorder = null;
-    let stream = null;
 
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    let recognition = null;
-    if (SpeechRecognition) {
-      recognition = new SpeechRecognition();
-      recognition.continuous = false;
-      recognition.interimResults = false;
-      activeRecognitionRef.current = recognition;
-    }
+    const applyTranscript = (rawTranscript) => {
+      const transcript = (rawTranscript || '').replace(/[.,!?]+$/g, '').trim();
+      if (!transcript) return;
+      if (tabType === 'artist') {
+        setArtistQuery(transcript);
+        handleSearchArtist(transcript);
+      } else if (tabType === 'track') {
+        setTrackQuery(transcript);
+        handleSearchTrack(transcript);
+      } else if (tabType === 'album') {
+        setAlbumQuery(transcript);
+        handleSearchAlbum(transcript);
+      } else if (tabType === 'playlist') {
+        setPlaylistQuery(transcript);
+        handleSearchPlaylist(transcript);
+      }
+    };
 
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (micSessionRef.current !== sessionId) {
-        stream.getTracks().forEach((track) => track.stop());
+    const startAudioRecording = async () => {
+      if (micSessionRef.current !== sessionId || speechDetected) return;
+      if (!hasGetUserMedia) {
+        setListeningTab(null);
+        showToast('Microphone unavailable', window.isSecureContext ? 'No audio input available.' : 'Audio recognition requires HTTPS or localhost.', 'warning');
         return;
       }
-      activeMicStreamRef.current = stream;
-      mediaRecorder = new MediaRecorder(stream);
-      const audioChunks = [];
 
-      mediaRecorder.addEventListener('dataavailable', (e) => {
-        if (e.data.size > 0) audioChunks.push(e.data);
-      });
-
-      mediaRecorder.addEventListener('stop', async () => {
-        if (speechDetected || micSessionRef.current !== sessionId) {
+      let stream = null;
+      let mediaRecorder = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (micSessionRef.current !== sessionId || speechDetected) {
           stream.getTracks().forEach((track) => track.stop());
-          if (activeMicStreamRef.current === stream) activeMicStreamRef.current = null;
           return;
         }
+        activeMicStreamRef.current = stream;
 
-        setListeningTab(null);
-        setRecognizingTab(tabType);
+        const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+        const supportedType = typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported
+          ? preferredTypes.find((t) => MediaRecorder.isTypeSupported(t))
+          : '';
+        mediaRecorder = supportedType ? new MediaRecorder(stream, { mimeType: supportedType }) : new MediaRecorder(stream);
+        activeRecorderRef.current = mediaRecorder;
+        const audioChunks = [];
 
-        const audioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
-        if (!audioBlob.size) {
-          setRecognizingTab(null);
-          stream.getTracks().forEach((track) => track.stop());
-          if (activeMicStreamRef.current === stream) activeMicStreamRef.current = null;
-          showToast('Audio Recognition', 'No audio captured. Please try again.', 'warning');
-          return;
-        }
-        const reader = new FileReader();
-        reader.readAsDataURL(audioBlob);
-        reader.onloadend = async () => {
-          if (micSessionRef.current !== sessionId) {
+        mediaRecorder.addEventListener('dataavailable', (e) => {
+          if (e.data && e.data.size > 0) audioChunks.push(e.data);
+        });
+
+        mediaRecorder.addEventListener('stop', async () => {
+          if (activeRecorderRef.current === mediaRecorder) activeRecorderRef.current = null;
+          if (speechDetected || micSessionRef.current !== sessionId) {
             stream.getTracks().forEach((track) => track.stop());
+            if (activeMicStreamRef.current === stream) activeMicStreamRef.current = null;
             return;
           }
-          const base64data = typeof reader.result === 'string' ? reader.result.split(',')[1] : '';
-          if (!base64data) {
+
+          setListeningTab(null);
+          setRecognizingTab(tabType);
+
+          const audioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+          if (!audioBlob.size) {
             setRecognizingTab(null);
             stream.getTracks().forEach((track) => track.stop());
             if (activeMicStreamRef.current === stream) activeMicStreamRef.current = null;
-            showToast('Audio Recognition', 'Empty audio recording. Please try again.', 'warning');
+            showToast('Audio Recognition', 'No audio captured. Please check mic permission.', 'warning');
             return;
           }
+
           try {
+            let pcmData = null;
+            try {
+              pcmData = await blobTo16kPcmBase64(audioBlob);
+            } catch (pcmErr) {
+              console.warn('Browser PCM decode fallback:', pcmErr.message);
+            }
+
+            let audioData = '';
+            if (!pcmData) {
+              audioData = await new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                  resolve(typeof reader.result === 'string' ? (reader.result.split(',')[1] || '') : '');
+                };
+                reader.onerror = () => resolve('');
+                reader.readAsDataURL(audioBlob);
+              });
+            }
+
+            if (micSessionRef.current !== sessionId) return;
+            if (!pcmData && !audioData) {
+              showToast('Audio Recognition', 'Empty audio recording. Please try again.', 'warning');
+              return;
+            }
+
             const response = await fetch('/api/recognize', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ audioData: base64data }),
+              body: JSON.stringify(pcmData ? { pcmData } : { audioData }),
             });
             const data = await response.json();
             if (micSessionRef.current !== sessionId) return;
+
             if (data.success && data.title) {
               setActiveTab('track');
               setTrackQuery(data.title);
               setTrackArtistQuery(data.artist || '');
-              showToast('Song Identified!', `${data.title} - ${data.artist}`, 'success');
+              showToast('Song Identified!', `${data.title}${data.artist ? ` - ${data.artist}` : ''}`, 'success');
 
-              // Fetch track search results
               let url = `/api/track/search?q=${encodeURIComponent(data.title)}`;
               if (data.artist) url += `&artist=${encodeURIComponent(data.artist)}`;
               const sRes = await fetch(url);
@@ -271,7 +389,7 @@ export default function SearchView() {
                 setResultsData({ type: 'track', data: sData.results });
               }
             } else {
-              showToast('Audio Recognition', data.error || 'Song not recognized. Please move closer to speaker.', 'error');
+              showToast('Audio Recognition', data.error || 'Song not recognized. Play the original song clearly near the mic.', 'error');
             }
           } catch (err) {
             if (micSessionRef.current === sessionId) {
@@ -284,56 +402,122 @@ export default function SearchView() {
             stream.getTracks().forEach((track) => track.stop());
             if (activeMicStreamRef.current === stream) activeMicStreamRef.current = null;
           }
-        };
-      });
+        });
 
-      if (recognition) {
-        recognition.onresult = (event) => {
-          if (micSessionRef.current !== sessionId) return;
-          speechDetected = true;
-          if (micTimeoutRef.current) clearTimeout(micTimeoutRef.current);
-          if (mediaRecorder.state === 'recording') mediaRecorder.stop();
+        mediaRecorder.start(1000);
+        showToast('Listening...', 'Speak song/artist name or play music near mic', 'info');
 
-          const transcript = event.results[0][0].transcript;
+        micTimeoutRef.current = setTimeout(() => {
+          if (micSessionRef.current === sessionId && !speechDetected && mediaRecorder.state === 'recording') {
+            if (activeRecognitionRef.current) {
+              try {
+                activeRecognitionRef.current.stop();
+              } catch (e) {}
+            }
+            mediaRecorder.stop();
+          }
+        }, 6000);
+      } catch (err) {
+        console.error('Mic error:', err);
+        if (micSessionRef.current === sessionId) {
           setListeningTab(null);
-
-          if (tabType === 'artist') {
-            setArtistQuery(transcript);
-            handleSearchArtist(transcript);
-          } else if (tabType === 'track') {
-            setTrackQuery(transcript);
-            handleSearchTrack(transcript);
-          } else if (tabType === 'album') {
-            setAlbumQuery(transcript);
-            handleSearchAlbum(transcript);
-          } else if (tabType === 'playlist') {
-            setPlaylistQuery(transcript);
-            handleSearchPlaylist(transcript);
-          }
-        };
-
-        try {
-          recognition.start();
-        } catch (e) {}
-      }
-
-      mediaRecorder.start(1000);
-
-      micTimeoutRef.current = setTimeout(() => {
-        if (micSessionRef.current === sessionId && !speechDetected && mediaRecorder.state === 'recording') {
-          if (recognition) {
-            try {
-              recognition.stop();
-            } catch (e) {}
-          }
-          mediaRecorder.stop();
+          setRecognizingTab(null);
+          showToast('Microphone access denied', 'Please allow microphone permission in browser settings.', 'error');
         }
-      }, 6000);
-    } catch (err) {
-      console.error('Mic error:', err);
-      setListeningTab(null);
-      setRecognizingTab(null);
-      showToast('Microphone access denied', 'Could not access microphone.', 'error');
+      }
+    };
+
+    // On mobile (Android/iOS), hardware allows only 1 mic lock at a time:
+    // run SpeechRecognition first for spoken queries, and fall back to Shazam recording if no speech is detected.
+    if (isMobileDevice && SpeechRecognition) {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = 'en-IN';
+      activeRecognitionRef.current = recognition;
+      let fallbackTriggered = false;
+
+      const triggerAudioFallback = () => {
+        if (fallbackTriggered || speechDetected || micSessionRef.current !== sessionId) return;
+        fallbackTriggered = true;
+        activeRecognitionRef.current = null;
+        if (hasGetUserMedia) {
+          startAudioRecording();
+        } else {
+          setListeningTab(null);
+          showToast('Voice Search', 'Could not hear speech. Please try again.', 'warning');
+        }
+      };
+
+      recognition.onresult = (event) => {
+        if (micSessionRef.current !== sessionId) return;
+        speechDetected = true;
+        if (micTimeoutRef.current) clearTimeout(micTimeoutRef.current);
+        activeRecognitionRef.current = null;
+        setListeningTab(null);
+        const transcript = event.results[0][0].transcript;
+        applyTranscript(transcript);
+      };
+
+      recognition.onerror = (event) => {
+        if (micSessionRef.current !== sessionId || speechDetected) return;
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          fallbackTriggered = true;
+          activeRecognitionRef.current = null;
+          setListeningTab(null);
+          showToast('Microphone access denied', 'Please allow microphone permission in browser settings.', 'error');
+          return;
+        }
+        triggerAudioFallback();
+      };
+
+      recognition.onend = () => {
+        if (micSessionRef.current !== sessionId || speechDetected) return;
+        triggerAudioFallback();
+      };
+
+      try {
+        showToast('Listening...', 'Speak now (or play music to identify)', 'info');
+        recognition.start();
+      } catch (e) {
+        triggerAudioFallback();
+      }
+      return;
+    }
+
+    // Desktop / non-SpeechRecognition browsers: run Shazam recording + SpeechRecognition together
+    if (SpeechRecognition) {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = 'en-IN';
+      activeRecognitionRef.current = recognition;
+
+      recognition.onresult = (event) => {
+        if (micSessionRef.current !== sessionId) return;
+        speechDetected = true;
+        if (micTimeoutRef.current) clearTimeout(micTimeoutRef.current);
+        activeRecognitionRef.current = null;
+        if (activeRecorderRef.current && activeRecorderRef.current.state === 'recording') {
+          try {
+            activeRecorderRef.current.stop();
+          } catch (e) {}
+        }
+        setListeningTab(null);
+        const transcript = event.results[0][0].transcript;
+        applyTranscript(transcript);
+      };
+
+      recognition.onerror = () => {};
+      try {
+        recognition.start();
+      } catch (e) {}
+    }
+
+    if (hasGetUserMedia) {
+      await startAudioRecording();
+    } else if (SpeechRecognition) {
+      showToast('Listening...', 'Speak now to search', 'info');
     }
   };
 

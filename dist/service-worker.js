@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v32-mobile-input-fix';
+const CACHE_NAME = 'melodysphere-v33-mic-shazam-fix';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

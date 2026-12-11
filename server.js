@@ -1561,37 +1561,43 @@ app.post("/api/recognize", async (req, res) => {
   const tempPcm = path.join(os.tmpdir(), `temp_${reqId}.pcm`);
 
   try {
-    const { audioData } = req.body;
-    
-    if (!audioData || typeof audioData !== "string") {
+    const { audioData, pcmData: rawPcmData } = req.body;
+
+    if ((!audioData || typeof audioData !== "string") && (!rawPcmData || typeof rawPcmData !== "string")) {
       return res.status(400).json({ success: false, error: "No audio data provided" });
     }
 
     console.log("🎤 Received audio for recognition... Processing with Free Shazam API");
 
-    let base64String = audioData;
-    if (base64String.includes(',')) {
-      base64String = base64String.split(',')[1];
-    }
-    
-    const audioBuffer = Buffer.from(base64String, "base64");
-    if (!audioBuffer.length) {
-      return res.status(400).json({ success: false, error: "Invalid audio data" });
-    }
-    fs.writeFileSync(tempInput, audioBuffer);
+    let pcmData = null;
 
-    // Convert recorded audio to 16kHz 16-bit mono PCM using FFmpeg
-    await execFilePromise(ffmpegPath, ["-i", tempInput, "-ar", "16000", "-ac", "1", "-f", "s16le", tempPcm, "-y"]);
+    if (rawPcmData && typeof rawPcmData === "string") {
+      const cleanPcmB64 = rawPcmData.includes(",") ? rawPcmData.split(",")[1] : rawPcmData;
+      pcmData = Buffer.from(cleanPcmB64, "base64");
+    } else {
+      let base64String = audioData;
+      if (base64String.includes(",")) {
+        base64String = base64String.split(",")[1];
+      }
 
-    const pcmData = fs.readFileSync(tempPcm);
-    
-    if (pcmData.length === 0) {
-       throw new Error("PCM audio conversion resulted in an empty file. The recorded audio might be corrupted or silent.");
+      const audioBuffer = Buffer.from(base64String, "base64");
+      if (!audioBuffer.length) {
+        return res.status(400).json({ success: false, error: "Invalid audio data" });
+      }
+      fs.writeFileSync(tempInput, audioBuffer);
+
+      // Convert recorded audio to 16kHz 16-bit mono PCM using FFmpeg
+      await execFilePromise(ffmpegPath, ["-i", tempInput, "-ar", "16000", "-ac", "1", "-f", "s16le", tempPcm, "-y"]);
+      pcmData = fs.readFileSync(tempPcm);
+    }
+
+    if (!pcmData || pcmData.length === 0) {
+      throw new Error("PCM audio conversion resulted in an empty file. The recorded audio might be corrupted or silent.");
     }
 
     const samples = s16LEToSamplesArray(pcmData);
     const songData = await shazam.recognizeSong(samples);
-    
+
     console.log(`Shazam recognition complete. Sent ${pcmData.length} bytes of audio.`);
 
     try {
@@ -1599,24 +1605,31 @@ app.post("/api/recognize", async (req, res) => {
       if (fs.existsSync(tempPcm)) fs.unlinkSync(tempPcm);
     } catch (cleanErr) {}
 
-    if (songData && songData.track) {
-        console.log(`🎶 Recognized: ${songData.track.title} by ${songData.track.subtitle}`);
-        res.json({
-            success: true,
-            title: songData.track.title,
-            artist: songData.track.subtitle,
-            album: songData.track.sections?.find(s => s.type === "SONG")?.metadata?.find(m => m.title === "Album")?.text
-        });
+    const recognizedTitle = songData?.title || songData?.track?.title;
+    const recognizedArtist = songData?.artist || songData?.track?.subtitle || "";
+    const recognizedAlbum =
+      songData?.album ||
+      songData?.track?.sections?.find((s) => s.type === "SONG")?.metadata?.find((m) => m.title === "Album")?.text ||
+      "";
+
+    if (recognizedTitle) {
+      console.log(`🎶 Recognized: ${recognizedTitle} by ${recognizedArtist}`);
+      res.json({
+        success: true,
+        title: recognizedTitle,
+        artist: recognizedArtist,
+        album: recognizedAlbum
+      });
     } else {
-        console.error("Shazam API No Result. PCM Size:", pcmData.length);
-        res.status(404).json({ 
-            success: false, 
-            error: `Song not recognized. (Audio received: ${Math.round(pcmData.length / 1024)} KB). Make sure you are playing the ORIGINAL song from a speaker.` 
-        });
+      console.error("Shazam API No Result. PCM Size:", pcmData.length);
+      res.status(404).json({
+        success: false,
+        error: `Song not recognized. (Audio received: ${Math.round(pcmData.length / 1024)} KB). Make sure you are playing the ORIGINAL song from a speaker.`
+      });
     }
   } catch (err) {
     console.error("Recognize Route Error:", err.message);
-    
+
     try {
       if (fs.existsSync(tempInput)) fs.unlinkSync(tempInput);
       if (fs.existsSync(tempPcm)) fs.unlinkSync(tempPcm);
