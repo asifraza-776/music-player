@@ -39,6 +39,11 @@ export default function MusicPlayer() {
 
   const [isDragging, setIsDragging] = useState(false);
   const [dragProgress, setDragProgress] = useState(0);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [currentTrack?.image]);
 
   const liked = currentTrack?.track ? isTrackLiked(currentTrack.track, currentTrack.artist || '') : false;
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
@@ -118,18 +123,14 @@ export default function MusicPlayer() {
                   height: '100%',
                   borderRadius: '8px',
                   objectFit: 'cover',
-                  display: currentTrack?.image ? 'block' : 'none',
+                  display: currentTrack?.image && !imgError ? 'block' : 'none',
                 }}
-                onError={(e) => {
-                  e.target.style.display = 'none';
-                  const defIcon = document.getElementById('playerDefaultIcon');
-                  if (defIcon) defIcon.style.display = 'block';
-                }}
+                onError={() => setImgError(true)}
               />
               <i
                 className="fas fa-music"
                 id="playerDefaultIcon"
-                style={{ display: currentTrack?.image ? 'none' : 'block' }}
+                style={{ display: currentTrack?.image && !imgError ? 'none' : 'block' }}
               ></i>
             </div>
             <div className="now-playing-info">

@@ -50,8 +50,8 @@ export default function LyricsModal() {
       .finally(() => setLoading(false));
   }, [activeModal, modalData, currentTrack]);
 
-  const formatLyrics = (raw) => {
-    if (!raw) return 'Lyrics not available for this song.';
+  const getLyricsLines = (raw) => {
+    if (!raw) return ['Lyrics not available for this song.'];
     const decoded = raw
       .replace(/&quot;/g, '"')
       .replace(/&#039;/g, "'")
@@ -66,7 +66,7 @@ export default function LyricsModal() {
       .replace(/\n{3,}/g, '\n\n')
       .trim();
 
-    return normalized.replace(/\n/g, '<br>');
+    return normalized.split('\n');
   };
 
   if (activeModal !== 'lyrics') return null;
@@ -111,10 +111,14 @@ export default function LyricsModal() {
                 textAlign: 'center',
                 padding: '10px 0',
               }}
-              dangerouslySetInnerHTML={{
-                __html: formatLyrics(lyrics),
-              }}
-            />
+            >
+              {getLyricsLines(lyrics).map((line, idx) => (
+                <React.Fragment key={idx}>
+                  {line}
+                  <br />
+                </React.Fragment>
+              ))}
+            </div>
           )}
         </div>
       </div>

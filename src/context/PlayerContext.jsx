@@ -25,7 +25,10 @@ export function PlayerProvider({ children }) {
   const ytPlayerRef = useRef(null);
   const ytReadyRef = useRef(false);
   const isChangingSongRef = useRef(false);
+  const playRequestIdRef = useRef(0);
   const lastPrevTapRef = useRef(0);
+  const volumeRef = useRef(100);
+  const isMutedRef = useRef(false);
 
   // Sync refs to prevent stale closures in event listeners
   const playlistQueueRef = useRef([]);
@@ -59,6 +62,12 @@ export function PlayerProvider({ children }) {
   useEffect(() => {
     currentTrackRef.current = currentTrack;
   }, [currentTrack]);
+  useEffect(() => {
+    volumeRef.current = volume;
+  }, [volume]);
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+  }, [isMuted]);
 
   // Keep body class synced with player visibility so modals and bottom-sheets adapt
   useEffect(() => {
@@ -67,7 +76,52 @@ export function PlayerProvider({ children }) {
     } else {
       document.body.classList.remove('player-active');
     }
-    return () => {
+    // Sync OS MediaSession with latest action callbacks
+  useEffect(() => {
+    if ('mediaSession' in navigator && currentTrack) {
+      navigator.mediaSession.metadata = new window.MediaMetadata({
+        title: currentTrack.track,
+        artist: currentTrack.artist,
+        artwork: currentTrack.image ? [{ src: currentTrack.image, sizes: '512x512', type: 'image/jpeg' }] : [],
+      });
+
+      navigator.mediaSession.setActionHandler('play', () => togglePlay());
+      navigator.mediaSession.setActionHandler('pause', () => togglePlay());
+      navigator.mediaSession.setActionHandler('previoustrack', () => playPrevious());
+      navigator.mediaSession.setActionHandler('nexttrack', () => playNext(false));
+    }
+  }, [currentTrack, togglePlay, playPrevious, playNext]);
+
+  // Global keyboard shortcuts matching player tooltips
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (!isPlayerVisible) return;
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) {
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.shiftKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        playNext(false);
+      } else if (e.shiftKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        playPrevious();
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === 's') toggleShuffle();
+        else if (key === 'r') toggleRepeat();
+        else if (key === 'm') toggleMute();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPlayerVisible, togglePlay, playNext, playPrevious, toggleShuffle, toggleRepeat, toggleMute]);
+
+  return () => {
       document.body.classList.remove('player-active');
     };
   }, [isPlayerVisible]);
@@ -119,17 +173,30 @@ export function PlayerProvider({ children }) {
           rel: 0,
         },
         events: {
-          onReady: () => {
+          onReady: (event) => {
             ytReadyRef.current = true;
+            try {
+              const targetVol = isMutedRef.current ? 0 : volumeRef.current;
+              event.target.setVolume(targetVol);
+            } catch (e) {}
           },
           onStateChange: (event) => {
             if (event.data === window.YT.PlayerState.PLAYING) {
               setIsPlaying(true);
+              setIsLoading(false);
+              try {
+                const dur = ytPlayerRef.current?.getDuration?.();
+                if (dur && !isNaN(dur)) setDuration(dur);
+              } catch (e) {}
             } else if (event.data === window.YT.PlayerState.PAUSED) {
               setIsPlaying(false);
             } else if (event.data === window.YT.PlayerState.ENDED) {
               if (handleTrackEndedRef.current) handleTrackEndedRef.current();
             }
+          },
+          onError: () => {
+            setIsLoading(false);
+            setIsPlaying(false);
           },
         },
       });
@@ -150,21 +217,20 @@ export function PlayerProvider({ children }) {
     };
   }, []);
 
-  // Sync OS MediaSession
+  // Poll YouTube player progress & duration while playing via YouTube fallback
   useEffect(() => {
-    if ('mediaSession' in navigator && currentTrack) {
-      navigator.mediaSession.metadata = new window.MediaMetadata({
-        title: currentTrack.track,
-        artist: currentTrack.artist,
-        artwork: currentTrack.image ? [{ src: currentTrack.image, sizes: '512x512', type: 'image/jpeg' }] : [],
-      });
-
-      navigator.mediaSession.setActionHandler('play', () => togglePlay());
-      navigator.mediaSession.setActionHandler('pause', () => togglePlay());
-      navigator.mediaSession.setActionHandler('previoustrack', () => playPrevious());
-      navigator.mediaSession.setActionHandler('nexttrack', () => playNext());
-    }
-  }, [currentTrack]);
+    if (playbackSource !== 'youtube' || !isPlaying) return;
+    const interval = setInterval(() => {
+      if (isChangingSongRef.current || !ytPlayerRef.current) return;
+      try {
+        const cur = ytPlayerRef.current.getCurrentTime?.();
+        const dur = ytPlayerRef.current.getDuration?.();
+        if (typeof cur === 'number' && !isNaN(cur)) setCurrentTime(cur);
+        if (typeof dur === 'number' && !isNaN(dur) && dur > 0) setDuration(dur);
+      } catch (e) {}
+    }, 500);
+    return () => clearInterval(interval);
+  }, [playbackSource, isPlaying]);
 
   // Extract Ambient Glow from Image
   const computeAmbientGlow = (imgUrl) => {
@@ -204,9 +270,12 @@ export function PlayerProvider({ children }) {
   // Play a song by track and artist
   const playMusic = useCallback(async (track, artist, image = '', queue = null, index = -1) => {
     if (!track) return;
+    const reqId = ++playRequestIdRef.current;
     isChangingSongRef.current = true;
     setIsLoading(true);
     setIsPlayerVisible(true);
+    setCurrentTime(0);
+    setDuration(0);
 
     const targetIdx = index >= 0 ? index : 0;
     const queueId = (queue && queue[targetIdx]?.id) ? queue[targetIdx].id : null;
@@ -239,16 +308,18 @@ export function PlayerProvider({ children }) {
     try {
       // 1. Try JioSaavn direct high quality stream
       const searchRes = await fetch(`/api/saavn/search?q=${encodeURIComponent(track + ' ' + artist)}`);
+      if (playRequestIdRef.current !== reqId) return;
       const searchData = await searchRes.json();
+      if (playRequestIdRef.current !== reqId) return;
 
       let streamUrl = null;
       let finalImg = image;
-      let songId = null;
+      let songId = queueId;
       let hasLyrics = false;
 
       if (searchData.success && searchData.streamUrl) {
         streamUrl = searchData.streamUrl;
-        songId = searchData.id || null;
+        songId = searchData.id || songId;
         hasLyrics = !!searchData.has_lyrics;
         if (!finalImg && searchData.image) finalImg = searchData.image;
         setCurrentTrack({
@@ -259,50 +330,41 @@ export function PlayerProvider({ children }) {
           streamUrl: searchData.streamUrl,
           hasLyrics,
         });
-      } else if (searchData.results && searchData.results.length > 0) {
-        const topResult = searchData.results[0];
-        if (!finalImg && topResult.image) finalImg = topResult.image;
-        songId = topResult.id || null;
-        hasLyrics = !!topResult.has_lyrics;
-
-        const streamRes = await fetch(`/api/saavn/stream?id=${topResult.id}`);
-        const streamData = await streamRes.json();
-        if (streamData.streamUrl) {
-          streamUrl = streamData.streamUrl;
-        }
-        setCurrentTrack({
-          track: topResult.title || track,
-          artist: topResult.artist || artist,
-          image: finalImg,
-          id: songId,
-          streamUrl: streamUrl,
-          hasLyrics,
-        });
       }
 
       if (finalImg && finalImg !== image) {
-        setCurrentTrack((prev) => ({ ...prev, image: finalImg }));
         computeAmbientGlow(finalImg);
       }
 
       if (streamUrl && audioRef.current) {
-        setPlaybackSource('jiosaavn');
-        audioRef.current.src = streamUrl;
-        audioRef.current.currentTime = 0;
-        await audioRef.current.play();
-        setIsPlaying(true);
-        setIsLoading(false);
-        isChangingSongRef.current = false;
-        return;
+        try {
+          setPlaybackSource('jiosaavn');
+          audioRef.current.volume = isMutedRef.current ? 0 : volumeRef.current / 100;
+          audioRef.current.src = streamUrl;
+          audioRef.current.currentTime = 0;
+          await audioRef.current.play();
+          if (playRequestIdRef.current !== reqId) return;
+          setIsPlaying(true);
+          setIsLoading(false);
+          isChangingSongRef.current = false;
+          return;
+        } catch (audioErr) {
+          console.warn('JioSaavn HTML5 audio play failed, trying YouTube fallback:', audioErr.message);
+        }
       }
 
       // 2. Fallback to YouTube
-      console.log('JioSaavn stream not found, using YouTube fallback...');
+      if (playRequestIdRef.current !== reqId) return;
+      console.log('JioSaavn stream unavailable, using YouTube fallback...');
       const ytRes = await fetch(`/api/yt/search?q=${encodeURIComponent(track + ' ' + artist)}`);
+      if (playRequestIdRef.current !== reqId) return;
       const ytData = await ytRes.json();
 
       if (ytData.videoId && ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
         setPlaybackSource('youtube');
+        try {
+          ytPlayerRef.current.setVolume?.(isMutedRef.current ? 0 : volumeRef.current);
+        } catch (e) {}
         ytPlayerRef.current.loadVideoById(ytData.videoId);
         setIsPlaying(true);
         setCurrentTrack((prev) => ({
@@ -314,14 +376,17 @@ export function PlayerProvider({ children }) {
         }));
       } else {
         console.warn('Could not play track from either JioSaavn or YouTube');
+        showToast('Playback unavailable', `Could not stream "${track}"`, 'error');
       }
     } catch (err) {
       console.error('Play music error:', err);
     } finally {
-      setIsLoading(false);
-      isChangingSongRef.current = false;
+      if (playRequestIdRef.current === reqId) {
+        setIsLoading(false);
+        isChangingSongRef.current = false;
+      }
     }
-  }, []);
+  }, [showToast]);
 
   const playTrackByIndex = useCallback(
     (index) => {
@@ -611,6 +676,51 @@ export function PlayerProvider({ children }) {
   const cancelSleepTimer = useCallback(() => {
     setSleepTimerState(null);
   }, []);
+
+  // Sync OS MediaSession with latest action callbacks
+  useEffect(() => {
+    if ('mediaSession' in navigator && currentTrack) {
+      navigator.mediaSession.metadata = new window.MediaMetadata({
+        title: currentTrack.track,
+        artist: currentTrack.artist,
+        artwork: currentTrack.image ? [{ src: currentTrack.image, sizes: '512x512', type: 'image/jpeg' }] : [],
+      });
+
+      navigator.mediaSession.setActionHandler('play', () => togglePlay());
+      navigator.mediaSession.setActionHandler('pause', () => togglePlay());
+      navigator.mediaSession.setActionHandler('previoustrack', () => playPrevious());
+      navigator.mediaSession.setActionHandler('nexttrack', () => playNext(false));
+    }
+  }, [currentTrack, togglePlay, playPrevious, playNext]);
+
+  // Global keyboard shortcuts matching player tooltips
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (!isPlayerVisible) return;
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) {
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.shiftKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        playNext(false);
+      } else if (e.shiftKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        playPrevious();
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === 's') toggleShuffle();
+        else if (key === 'r') toggleRepeat();
+        else if (key === 'm') toggleMute();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPlayerVisible, togglePlay, playNext, playPrevious, toggleShuffle, toggleRepeat, toggleMute]);
 
   return (
     <PlayerContext.Provider

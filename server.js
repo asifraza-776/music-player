@@ -69,8 +69,89 @@ function writeDB(data) {
   }
 }
 
-// Your Last.fm API Key
+// Your Last.fm API Key (legacy optional; primary search now uses JioSaavn + iTunes + Wikipedia)
 const LASTFM_API_KEY = process.env.LASTFM_API_KEY;
+
+const SAAVN_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+};
+
+// Helper to clean HTML entities in titles, artists, and albums
+function decodeHtml(str) {
+  if (!str) return "";
+  return String(str)
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+}
+
+// Upgrade JioSaavn thumbnail URLs to 500x500 HD
+function toHdImage(imgUrl) {
+  if (!imgUrl) return null;
+  return String(imgUrl).replace("150x150", "500x500").replace("50x50", "500x500");
+}
+
+// Validate external audio/CDN URLs to prevent SSRF on proxy endpoints
+function isAllowedMediaUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === "saavncdn.com" ||
+      host.endsWith(".saavncdn.com") ||
+      host === "jiosaavn.com" ||
+      host.endsWith(".jiosaavn.com")
+    );
+  } catch (e) {
+    return false;
+  }
+}
+
+// Fetch clean plain-text artist biography from Wikipedia REST API
+async function getWikipediaBio(artistName) {
+  if (!artistName) return null;
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3500);
+    const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(artistName.trim())}`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { "User-Agent": "MelodySphere/1.0 (music-discovery-app)" }
+    });
+    clearTimeout(timeout);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data && data.type !== "disambiguation" && data.extract && data.extract.trim().length > 20) {
+      return data.extract.trim();
+    }
+  } catch (e) {}
+  return null;
+}
+
+// Parse JioSaavn artist bio array/JSON string into readable plain text
+function parseSaavnBio(rawBio) {
+  if (!rawBio) return "";
+  try {
+    const parsed = typeof rawBio === "string" ? JSON.parse(rawBio) : rawBio;
+    if (Array.isArray(parsed)) {
+      return parsed
+        .map((section) => section && section.text ? String(section.text).replace(/<[^>]*>/g, "").trim() : "")
+        .filter(Boolean)
+        .slice(0, 2)
+        .join("\n\n");
+    }
+  } catch (e) {}
+  if (typeof rawBio === "string") {
+    return rawBio.replace(/<[^>]*>/g, "").trim();
+  }
+  return "";
+}
 
 // Middleware - Increased limit for audio files (5s audio can be a few Megabytes)
 app.use(express.json({ limit: "50mb", extended: true }));
@@ -135,184 +216,330 @@ async function getAlbumArtwork(albumName, artistName = '') {
 
 // API Routes
 
-// Get artist info with bio
+// Get artist info with bio (JioSaavn + Wikipedia)
 app.get("/api/artist/info", async (req, res) => {
   try {
-    const artist = req.query.artist;
-    const response = await fetch(
-      `https://ws.audioscrobbler.com/2.0/?method=artist.getinfo&artist=${encodeURIComponent(artist)}&api_key=${LASTFM_API_KEY}&format=json`
-    );
-    const data = await response.json();
-    res.json(data);
+    const artist = (req.query.artist || "").trim();
+    if (!artist) {
+      return res.status(400).json({ success: false, error: "Artist name is required" });
+    }
+    const [bio, image] = await Promise.all([
+      getWikipediaBio(artist),
+      getArtistImage(artist)
+    ]);
+    res.json({
+      success: true,
+      artist: {
+        name: artist,
+        bio: bio || "No bio available",
+        image
+      }
+    });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
-// Search Artist with top tracks and albums
+// Search Artist with top tracks and albums (JioSaavn Artist API + iTunes/Wikipedia fallbacks)
 app.get("/api/search", async (req, res) => {
   try {
-    const query = req.query.q || "arijit singh";
+    const query = (req.query.q || "arijit singh").trim();
     console.log(`\n🔍 Searching for artist: ${query}`);
-    
-    const searchRes = await fetch(
-      `https://ws.audioscrobbler.com/2.0/?method=artist.search&artist=${encodeURIComponent(query)}&api_key=${LASTFM_API_KEY}&format=json`
-    );
-    const searchData = await searchRes.json();
-    
-    if (!searchData.results?.artistmatches?.artist?.length) {
-      return res.json({ success: false, error: "No artist found", query: query });
-    }
-    
-    const artist = searchData.results.artistmatches.artist[0];
-    
-    // Get full artist info (bio, etc)
-    const infoRes = await fetch(
-      `https://ws.audioscrobbler.com/2.0/?method=artist.getinfo&artist=${encodeURIComponent(artist.name)}&api_key=${LASTFM_API_KEY}&format=json`
-    );
-    const infoData = await infoRes.json();
-    const artistInfo = infoData.artist;
-    
-    // Get top tracks
-    const tracksRes = await fetch(
-      `https://ws.audioscrobbler.com/2.0/?method=artist.gettoptracks&artist=${encodeURIComponent(artist.name)}&api_key=${LASTFM_API_KEY}&format=json`
-    );
-    const tracksData = await tracksRes.json();
-    
-    // Get top albums
-    const albumsRes = await fetch(
-      `https://ws.audioscrobbler.com/2.0/?method=artist.gettopalbums&artist=${encodeURIComponent(artist.name)}&api_key=${LASTFM_API_KEY}&format=json`
-    );
-    const albumsData = await albumsRes.json();
-    
-    const topTracks = tracksData.toptracks?.track?.slice(0, 15).map(track => ({
-      name: track.name,
-      listeners: track.listeners,
-      playcount: track.playcount,
-      url: track.url,
-      duration: track.duration
-    })) || [];
-    
-    let topAlbums = albumsData.topalbums?.album?.slice(0, 8).map(album => ({
-      name: album.name,
-      playcount: album.playcount,
-      url: album.url,
-      image: album.image?.[3]?.["#text"] || null
-    })) || [];
 
-    // If Last.fm returned few or no albums, fetch authentic albums from JioSaavn
-    if (topAlbums.length < 3) {
-      try {
-        const saavnAlbUrl = `https://www.jiosaavn.com/api.php?__call=search.getAlbumResults&q=${encodeURIComponent(artist.name)}&_format=json&_marker=0&n=8&p=1&ctx=web6dot0`;
-        const saavnAlbRes = await fetch(saavnAlbUrl, {
-          headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }
+    let artistName = query;
+    let finalImage = null;
+    let listeners = 0;
+    let playcount = 0;
+    let artistUrl = "";
+    let bioText = "";
+    let tags = [];
+    let topTracks = [];
+    let topAlbums = [];
+
+    // 1. Search artist on JioSaavn
+    try {
+      const artistSearchUrl = `https://www.jiosaavn.com/api.php?__call=search.getArtistResults&_format=json&_marker=0&n=8&p=1&ctx=web6dot0&q=${encodeURIComponent(query)}`;
+      const aRes = await fetch(artistSearchUrl, { headers: SAAVN_HEADERS });
+      const aData = await aRes.json();
+      const candidates = aData.results || [];
+
+      if (candidates.length > 0) {
+        const cleanQ = query.toLowerCase();
+        // Only treat as exact JioSaavn artist profile if name matches cleanly (avoid multi-artist collab pages)
+        const bestMatch = candidates.find((c) => {
+          const cName = decodeHtml(c.name || "").trim().toLowerCase();
+          return cName === cleanQ;
         });
-        const saavnAlbData = await saavnAlbRes.json();
-        if (saavnAlbData.results && saavnAlbData.results.length > 0) {
-          topAlbums = saavnAlbData.results.map(alb => ({
-            name: alb.title,
-            playcount: '',
-            url: alb.perma_url,
-            image: alb.image ? alb.image.replace("150x150", "500x500").replace("50x50", "500x500") : null
-          }));
+
+        if (bestMatch) {
+          artistName = decodeHtml(bestMatch.name || query);
+          finalImage = toHdImage(bestMatch.image);
+          artistUrl = bestMatch.perma_url || "";
+          if (bestMatch.role) tags.push(bestMatch.role);
+
+          const token = bestMatch.perma_url ? bestMatch.perma_url.split("/").pop() : "";
+          if (token) {
+            const detailUrl = `https://www.jiosaavn.com/api.php?__call=webapi.get&token=${encodeURIComponent(token)}&type=artist&p=0&n_song=15&n_album=10&sub_type=&category=&sort_order=&includeMetaTags=0&ctx=web6dot0&api_version=4&_format=json&_marker=0`;
+            const [detailRes, wikiBio] = await Promise.all([
+              fetch(detailUrl, { headers: SAAVN_HEADERS }),
+              getWikipediaBio(artistName)
+            ]);
+            const detailData = await detailRes.json();
+
+            if (detailData && !detailData.error) {
+              if (detailData.name) artistName = decodeHtml(detailData.name);
+              if (detailData.image) finalImage = toHdImage(detailData.image);
+              listeners = parseInt(detailData.follower_count || detailData.fan_count || 0, 10) || 0;
+              playcount = parseInt(detailData.fan_count || detailData.follower_count || 0, 10) || 0;
+              artistUrl = detailData.urls?.overview || detailData.urls?.wiki || artistUrl;
+
+              const langTag = detailData.dominantLanguage
+                ? detailData.dominantLanguage.charAt(0).toUpperCase() + detailData.dominantLanguage.slice(1)
+                : "";
+              const rawTags = [langTag, detailData.dominantType, bestMatch.role].filter(Boolean);
+              tags = [...new Set(rawTags.map((t) => String(t).trim()).filter(Boolean))].slice(0, 5);
+
+              bioText = wikiBio || parseSaavnBio(detailData.bio);
+
+              topTracks = (detailData.topSongs || []).slice(0, 15).map((s) => {
+                const primaryArtists = s.more_info?.artistMap?.primary_artists
+                  ?.map((a) => decodeHtml(a.name))
+                  .filter(Boolean)
+                  .join(", ");
+                const singers = s.more_info?.artistMap?.artists
+                  ?.slice(0, 3)
+                  .map((a) => decodeHtml(a.name))
+                  .filter(Boolean)
+                  .join(", ");
+                return {
+                  id: s.id || "",
+                  name: decodeHtml(s.title || s.song || ""),
+                  artist: primaryArtists || singers || artistName,
+                  listeners: parseInt(s.play_count || 0, 10) || listeners,
+                  playcount: parseInt(s.play_count || 0, 10) || 0,
+                  duration: s.more_info?.duration || s.duration || "",
+                  image: toHdImage(s.image),
+                  has_lyrics: s.more_info?.has_lyrics === "true" || s.has_lyrics === "true",
+                  url: s.perma_url || ""
+                };
+              }).filter((t) => t.name);
+
+              topAlbums = (detailData.topAlbums || []).slice(0, 10).map((alb) => ({
+                id: alb.id || alb.albumid || "",
+                name: decodeHtml(alb.title || alb.name || ""),
+                artist: artistName,
+                year: alb.year || alb.more_info?.year || "",
+                playcount: alb.play_count || "",
+                url: alb.perma_url || "",
+                image: toHdImage(alb.image)
+              })).filter((a) => a.name);
+            }
+          }
         }
-      } catch (albErr) {
-        console.warn("JioSaavn album fallback error:", albErr.message);
       }
-    } else {
-      // Resolve any missing/placeholder images for Last.fm albums in parallel
-      topAlbums = await Promise.all(topAlbums.map(async (alb) => {
-        const isPl = !alb.image || alb.image.includes("2a96") || alb.image.includes("default") || alb.image === "";
-        if (isPl) {
-          const freshImg = await getAlbumArtwork(alb.name, artist.name);
-          if (freshImg) alb.image = freshImg;
-        }
-        return alb;
-      }));
+    } catch (saavnArtistErr) {
+      console.warn("JioSaavn artist lookup error:", saavnArtistErr.message);
     }
 
-    // Final Image Decision (Last.fm vs iTunes fallback)
-    let finalImage = artistInfo?.image?.[3]?.["#text"];
-    
-    // Last.fm uses several "no image" placeholders. If it starts with 'http' and contains '2a96', it's likely a placeholder.
-    const isPlaceholder = !finalImage || 
-                         finalImage.includes("2a96") || 
-                         finalImage.includes("default_artist") ||
-                         finalImage === "";
-    
-    if (isPlaceholder) {
-       console.log(`🎨 Artist image missing for ${artist.name}. Fetching from iTunes...`);
-       const itunesImg = await getArtistImage(artist.name);
-       if (itunesImg) finalImage = itunesImg;
+    // Check curated Charts metadata if available (useful for Pakistani/Desi artists restricted on JioSaavn IN)
+    const curatedMatch = TOP_DESI_ARTISTS.find(
+      (a) => a.name.toLowerCase() === query.toLowerCase()
+    );
+    if (curatedMatch) {
+      artistName = curatedMatch.name;
+      if (!finalImage) finalImage = curatedMatch.image;
+      if (!listeners) listeners = curatedMatch.listeners || 0;
+      if (!playcount) playcount = curatedMatch.playcount || 0;
+      if (tags.length === 0 && curatedMatch.tag) {
+        tags = curatedMatch.tag.split("/").map((t) => t.trim()).filter(Boolean);
+      }
+    }
+
+    // 2. Fallback: iTunes Search API + Wikipedia (works globally for all artists, including Pakistani & International)
+    if (topTracks.length === 0) {
+      try {
+        const [itSongsRes, itAlbumsRes, wikiBio] = await Promise.all([
+          fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=25`),
+          fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=album&limit=10`),
+          bioText ? Promise.resolve(bioText) : getWikipediaBio(artistName)
+        ]);
+        const itSongsData = await itSongsRes.json();
+        const itAlbumsData = await itAlbumsRes.json();
+        if (!bioText && wikiBio) bioText = wikiBio;
+
+        const qLower = query.toLowerCase();
+        const allItSongs = itSongsData.results || [];
+        const artistMatchedSongs = allItSongs.filter((t) =>
+          (t.artistName || "").toLowerCase().includes(qLower)
+        );
+        const chosenSongs = (artistMatchedSongs.length > 0 ? artistMatchedSongs : allItSongs).slice(0, 15);
+
+        if (chosenSongs.length > 0) {
+          if (!curatedMatch && artistMatchedSongs.length > 0) {
+            const exactSingle = artistMatchedSongs.find(
+              (t) => (t.artistName || "").toLowerCase() === qLower
+            );
+            artistName = exactSingle ? exactSingle.artistName : artistName;
+          }
+          topTracks = chosenSongs.map((t) => ({
+            id: String(t.trackId || ""),
+            name: t.trackName || "",
+            artist: t.artistName || artistName,
+            listeners: listeners || 0,
+            playcount: 0,
+            duration: t.trackTimeMillis ? String(Math.round(t.trackTimeMillis / 1000)) : "",
+            image: t.artworkUrl100 ? t.artworkUrl100.replace("100x100", "600x600") : null,
+            has_lyrics: false,
+            url: t.artistViewUrl || ""
+          })).filter((t) => t.name);
+          if (!artistUrl && chosenSongs[0]?.artistViewUrl) artistUrl = chosenSongs[0].artistViewUrl;
+          if (!finalImage && topTracks[0]?.image) finalImage = topTracks[0].image;
+        }
+
+        const allItAlbums = itAlbumsData.results || [];
+        const artistMatchedAlbums = allItAlbums.filter((a) =>
+          (a.artistName || "").toLowerCase().includes(qLower)
+        );
+        const chosenAlbums = (artistMatchedAlbums.length > 0 ? artistMatchedAlbums : allItAlbums).slice(0, 8);
+        if (topAlbums.length === 0 && chosenAlbums.length > 0) {
+          topAlbums = chosenAlbums.map((alb) => ({
+            id: "",
+            name: alb.collectionName || "",
+            artist: alb.artistName || artistName,
+            year: alb.releaseDate ? String(alb.releaseDate).slice(0, 4) : "",
+            playcount: "",
+            url: alb.collectionViewUrl || "",
+            image: alb.artworkUrl100 ? alb.artworkUrl100.replace("100x100", "600x600") : null
+          })).filter((a) => a.name);
+        }
+      } catch (itErr) {
+        console.warn("iTunes artist fallback error:", itErr.message);
+      }
+    }
+
+    // 3. Secondary fallback: JioSaavn general song & album search
+    if (topTracks.length === 0) {
+      try {
+        const [songRes, albRes, wikiBio] = await Promise.all([
+          fetch(`https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=15&q=${encodeURIComponent(query)}`, { headers: SAAVN_HEADERS }),
+          fetch(`https://www.jiosaavn.com/api.php?__call=search.getAlbumResults&_format=json&_marker=0&n=8&p=1&ctx=web6dot0&q=${encodeURIComponent(query)}`, { headers: SAAVN_HEADERS }),
+          bioText ? Promise.resolve(bioText) : getWikipediaBio(query)
+        ]);
+        const songData = await songRes.json();
+        const albData = await albRes.json();
+        if (!bioText && wikiBio) bioText = wikiBio;
+
+        const songResults = songData.results || [];
+        if (songResults.length > 0) {
+          topTracks = songResults.slice(0, 15).map((s) => ({
+            id: s.id || "",
+            name: decodeHtml(s.song || s.title || ""),
+            artist: decodeHtml(s.singers || s.primary_artists || s.music || artistName),
+            listeners: parseInt(s.play_count || 0, 10) || 0,
+            playcount: parseInt(s.play_count || 0, 10) || 0,
+            duration: s.duration || "",
+            image: toHdImage(s.image),
+            has_lyrics: s.has_lyrics === "true",
+            url: s.perma_url || ""
+          })).filter((t) => t.name);
+          if (!finalImage && topTracks[0]?.image) finalImage = topTracks[0].image;
+        }
+
+        if (topAlbums.length === 0 && albData.results?.length > 0) {
+          topAlbums = albData.results.slice(0, 8).map((alb) => ({
+            id: alb.albumid || alb.id || "",
+            name: decodeHtml(alb.title || ""),
+            artist: decodeHtml(typeof alb.artist === "string" ? alb.artist : (alb.primary_artists || artistName)),
+            year: alb.year || "",
+            playcount: "",
+            url: alb.perma_url || "",
+            image: toHdImage(alb.image)
+          })).filter((a) => a.name);
+        }
+      } catch (fallbackErr) {
+        console.warn("JioSaavn artist fallback error:", fallbackErr.message);
+      }
+    }
+
+    if (topTracks.length === 0 && topAlbums.length === 0) {
+      return res.json({ success: false, error: "No artist found", query });
+    }
+
+    if (!finalImage) {
+      finalImage = await getArtistImage(artistName);
     }
 
     res.json({
       success: true,
       artist: {
-        name: artist.name,
-        listeners: artist.listeners,
-        playcount: artist.playcount,
-        url: artist.url,
-        bio: artistInfo?.bio?.summary?.replace(/<a[^>]*>.*?<\/a>/g, '') || "No bio available",
+        name: artistName,
+        listeners,
+        playcount,
+        url: artistUrl,
+        bio: bioText || "No bio available",
         image: finalImage,
-        tags: artistInfo?.tags?.tag?.slice(0, 5).map(t => t.name) || []
+        tags
       },
       top_tracks: topTracks,
       top_albums: topAlbums
     });
   } catch (err) {
-    console.error("Error:", err.message);
+    console.error("Artist Search Error:", err.message);
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-// Search Track with JioSaavn (authentic HD 500x500 movie/album artwork & metadata)
+// Search Track with JioSaavn (authentic HD 500x500 movie/album artwork & metadata) + iTunes fallback
 app.get("/api/track/search", async (req, res) => {
   try {
-    const track = req.query.q || "Tum Hi Ho";
-    const artist = req.query.artist || "";
+    const track = (req.query.q || "Tum Hi Ho").trim();
+    const artist = (req.query.artist || "").trim();
     const query = `${track} ${artist}`.trim();
     console.log(`🎶 Searching for track: ${query}`);
 
-    const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=30&q=${encodeURIComponent(query)}`;
-    const response = await fetch(searchUrl, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-      }
-    });
-    const data = await response.json();
-    const raw = data.results || [];
+    async function querySaavnTracks(q) {
+      const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=30&q=${encodeURIComponent(q)}`;
+      const response = await fetch(searchUrl, { headers: SAAVN_HEADERS });
+      const data = await response.json();
+      return data.results || [];
+    }
+
+    let raw = await querySaavnTracks(query);
+    if (raw.length === 0 && artist) {
+      raw = await querySaavnTracks(track);
+    }
+
     const cleanQ = track.replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
 
     // Find maximum play count among title matches
     let maxPlays = 0;
     for (const s of raw) {
-      const t = (s.song || s.title || '').replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
+      const t = decodeHtml(s.song || s.title || '').replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
       if (t === cleanQ || t.startsWith(cleanQ)) {
-        const p = parseInt(s.play_count || 0);
+        const p = parseInt(s.play_count || 0, 10);
         if (p > maxPlays) maxPlays = p;
       }
     }
 
     // Sort: Title match first, top-tier plays with earliest year (original film album), then play count
     raw.sort((a, b) => {
-      const tA = (a.song || a.title || '').replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
-      const tB = (b.song || b.title || '').replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
+      const tA = decodeHtml(a.song || a.title || '').replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
+      const tB = decodeHtml(b.song || b.title || '').replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
       const exactA = tA === cleanQ || tA.startsWith(cleanQ);
       const exactB = tB === cleanQ || tB.startsWith(cleanQ);
 
       if (exactA && !exactB) return -1;
       if (!exactA && exactB) return 1;
 
-      const pA = parseInt(a.play_count || 0);
-      const pB = parseInt(b.play_count || 0);
+      const pA = parseInt(a.play_count || 0, 10);
+      const pB = parseInt(b.play_count || 0, 10);
 
       const topTierA = maxPlays > 100000 && pA >= maxPlays * 0.5;
       const topTierB = maxPlays > 100000 && pB >= maxPlays * 0.5;
 
       if (topTierA && topTierB) {
-        const yrA = parseInt(a.year || (a.more_info && a.more_info.year) || 2099);
-        const yrB = parseInt(b.year || (b.more_info && b.more_info.year) || 2099);
+        const yrA = parseInt(a.year || (a.more_info && a.more_info.year) || 2099, 10);
+        const yrB = parseInt(b.year || (b.more_info && b.more_info.year) || 2099, 10);
         if (yrA !== yrB) return yrA - yrB;
       }
 
@@ -326,12 +553,12 @@ app.get("/api/track/search", async (req, res) => {
     const seen = new Set();
     const results = [];
     for (const s of raw) {
-      const title = (s.song || s.title || '').trim();
-      const artistName = (s.singers || s.primary_artists || s.music || '').trim();
-      const albumName = (s.album || '').trim();
+      const title = decodeHtml(s.song || s.title || '').trim();
+      const artistName = decodeHtml(s.singers || s.primary_artists || s.music || '').trim();
+      const albumName = decodeHtml(s.album || '').trim();
       const key = (title + '---' + albumName).toLowerCase();
 
-      if (!seen.has(key)) {
+      if (title && !seen.has(key)) {
         seen.add(key);
         results.push({
           name: title,
@@ -339,25 +566,33 @@ app.get("/api/track/search", async (req, res) => {
           album: albumName,
           year: s.year || (s.more_info && s.more_info.year) || '',
           duration: s.duration,
-          image: s.image ? s.image.replace("150x150", "500x500").replace("50x50", "500x500") : null,
+          image: toHdImage(s.image),
           has_lyrics: s.has_lyrics === 'true',
           id: s.id
         });
       }
     }
 
-    // Fallback to Last.fm if JioSaavn returned 0 results
+    // Fallback to iTunes Search API if JioSaavn returned 0 results
     if (results.length === 0) {
-      const lfmUrl = `https://ws.audioscrobbler.com/2.0/?method=track.search&track=${encodeURIComponent(track)}&api_key=${LASTFM_API_KEY}&format=json${artist ? `&artist=${encodeURIComponent(artist)}` : ''}`;
-      const lfmRes = await fetch(lfmUrl);
-      const lfmData = await lfmRes.json();
-      const lfmTracks = (lfmData.results?.trackmatches?.track || []).map(t => ({
-        name: t.name,
-        artist: t.artist,
-        listeners: t.listeners,
-        image: null
-      }));
-      return res.json({ success: true, results: lfmTracks });
+      try {
+        const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=15`;
+        const itRes = await fetch(itunesUrl);
+        const itData = await itRes.json();
+        const itTracks = (itData.results || []).map((t) => ({
+          name: t.trackName,
+          artist: t.artistName || artist || 'Unknown Artist',
+          album: t.collectionName || '',
+          year: t.releaseDate ? String(t.releaseDate).slice(0, 4) : '',
+          duration: t.trackTimeMillis ? String(Math.round(t.trackTimeMillis / 1000)) : '',
+          image: t.artworkUrl100 ? t.artworkUrl100.replace('100x100', '600x600') : null,
+          has_lyrics: false,
+          id: String(t.trackId || '')
+        })).filter((t) => t.name);
+        return res.json({ success: true, results: itTracks });
+      } catch (itErr) {
+        console.warn("iTunes track fallback error:", itErr.message);
+      }
     }
 
     res.json({ success: true, results });
@@ -551,8 +786,8 @@ app.get("/api/saavn/search", async (req, res) => {
       success: true,
       id: song.id,
       has_lyrics: song.has_lyrics === 'true',
-      title: song.song || song.title,
-      artist: song.primary_artists || song.singers || song.music,
+      title: decodeHtml(song.song || song.title),
+      artist: decodeHtml(song.primary_artists || song.singers || song.music),
       image: hdImage,
       duration: song.duration,
       streamUrl: `/api/saavn/stream?url=${encodeURIComponent(tokenData.auth_url)}`
@@ -655,14 +890,17 @@ app.get(["/api/saavn/lyrics", "/api/lyrics"], async (req, res) => {
   }
 });
 
-// Stream audio proxy with Range header support for seamless playback and seeking
+// Stream audio proxy with Range header support and SSRF allowlist
 app.get("/api/saavn/stream", async (req, res) => {
   try {
     const rawUrl = req.query.url;
     if (!rawUrl) return res.status(400).send("Missing URL");
+    if (!isAllowedMediaUrl(rawUrl)) {
+      return res.status(403).send("Forbidden stream URL");
+    }
 
     const headers = {
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      ...SAAVN_HEADERS,
       "Referer": "https://www.jiosaavn.com/"
     };
 
@@ -671,6 +909,9 @@ app.get("/api/saavn/stream", async (req, res) => {
     }
 
     const audioRes = await fetch(rawUrl, { headers });
+    if (!audioRes.ok || !audioRes.body) {
+      return res.status(audioRes.status || 502).send("Failed to fetch upstream audio stream");
+    }
 
     res.status(audioRes.status);
     for (const [key, value] of audioRes.headers.entries()) {
@@ -680,10 +921,15 @@ app.get("/api/saavn/stream", async (req, res) => {
     }
 
     const { Readable } = require("stream");
-    Readable.fromWeb(audioRes.body).pipe(res);
+    const nodeStream = Readable.fromWeb(audioRes.body);
+    nodeStream.on("error", (streamErr) => {
+      console.error("Stream pipe error:", streamErr.message);
+      if (!res.headersSent) res.status(500).end();
+    });
+    nodeStream.pipe(res);
   } catch (err) {
     console.error("Stream Proxy Error:", err.message);
-    res.status(500).send("Error streaming audio");
+    if (!res.headersSent) res.status(500).send("Error streaming audio");
   }
 });
 
@@ -706,24 +952,23 @@ app.get(["/api/saavn/download", "/api/download"], async (req, res) => {
       } else if (rawUrl.startsWith("http")) {
         cdnUrl = rawUrl;
       }
+      if (cdnUrl && !isAllowedMediaUrl(cdnUrl)) {
+        return res.status(403).send("Forbidden download URL");
+      }
     }
 
     // 2. If no CDN url yet, search JioSaavn to obtain direct 320kbps token url
     if (!cdnUrl) {
       const q = `${title} ${artist}`.trim();
       const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=5&q=${encodeURIComponent(q)}`;
-      const searchRes = await fetch(searchUrl, {
-        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }
-      });
+      const searchRes = await fetch(searchUrl, { headers: SAAVN_HEADERS });
       const searchData = await searchRes.json();
       if (searchData && searchData.results && searchData.results.length > 0) {
         const playable = searchData.results.find(s => !!(s.encrypted_media_url || (s.more_info && s.more_info.encrypted_media_url))) || searchData.results[0];
         const encUrl = playable.encrypted_media_url || (playable.more_info && playable.more_info.encrypted_media_url);
         if (encUrl) {
           const tokenUrl = `https://www.jiosaavn.com/api.php?__call=song.generateAuthToken&url=${encodeURIComponent(encUrl)}&bitrate=320&api_version=4&_format=json&ctx=web6dot0&_marker=0`;
-          const tokenRes = await fetch(tokenUrl, {
-            headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }
-          });
+          const tokenRes = await fetch(tokenUrl, { headers: SAAVN_HEADERS });
           const tokenData = await tokenRes.json();
           if (tokenData && tokenData.auth_url) {
             cdnUrl = tokenData.auth_url;
@@ -732,18 +977,18 @@ app.get(["/api/saavn/download", "/api/download"], async (req, res) => {
       }
     }
 
-    if (!cdnUrl) {
+    if (!cdnUrl || !isAllowedMediaUrl(cdnUrl)) {
       return res.status(404).send("Audio stream not found for download");
     }
 
     const headers = {
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      ...SAAVN_HEADERS,
       "Referer": "https://www.jiosaavn.com/"
     };
 
     const audioRes = await fetch(cdnUrl, { headers });
-    if (!audioRes.ok) {
-      return res.status(audioRes.status).send("Failed to stream audio file");
+    if (!audioRes.ok || !audioRes.body) {
+      return res.status(audioRes.status || 502).send("Failed to stream audio file");
     }
 
     const cleanTitle = title.replace(/[/\\?%*:|"<>]/g, "").replace(/\s+/g, " ");
@@ -757,10 +1002,15 @@ app.get(["/api/saavn/download", "/api/download"], async (req, res) => {
     }
 
     const { Readable } = require("stream");
-    Readable.fromWeb(audioRes.body).pipe(res);
+    const nodeStream = Readable.fromWeb(audioRes.body);
+    nodeStream.on("error", (streamErr) => {
+      console.error("Download pipe error:", streamErr.message);
+      if (!res.headersSent) res.status(500).end();
+    });
+    nodeStream.pipe(res);
   } catch (err) {
     console.error("Download route error:", err.message);
-    res.status(500).send("Error downloading track");
+    if (!res.headersSent) res.status(500).send("Error downloading track");
   }
 });
 
@@ -768,14 +1018,17 @@ app.get(["/api/saavn/download", "/api/download"], async (req, res) => {
 // 💾 DATABASE & USER LIBRARY REST ROUTES
 // ==========================================
 
-// Helper to isolate library data per user / device
+// Helper to isolate library data per user / device safely
 function getUserData(req) {
-  const userId = (req.headers['x-user-id'] || req.query.userId || '').toString().trim() || 'default_user';
+  const rawId = (req.headers['x-user-id'] || req.query.userId || '').toString().trim();
+  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  const userId = safeId && safeId !== '__proto__' && safeId !== 'constructor' && safeId !== 'prototype'
+    ? safeId
+    : 'default_user';
   const db = readDB();
-  if (!db.users) db.users = {};
+  if (!db.users || typeof db.users !== 'object') db.users = {};
   
-  if (!db.users[userId]) {
-    // If it's default_user or legacy, initialize with existing data if present
+  if (!Object.prototype.hasOwnProperty.call(db.users, userId)) {
     db.users[userId] = {
       likedTracks: (userId === 'default_user' && Array.isArray(db.likedTracks)) ? [...db.likedTracks] : [],
       likedAlbums: (userId === 'default_user' && Array.isArray(db.likedAlbums)) ? [...db.likedAlbums] : [],
@@ -950,10 +1203,10 @@ app.get("/api/saavn/album/search", async (req, res) => {
 
     const results = rawAlbums.map(alb => ({
       id: alb.albumid,
-      title: alb.title,
-      artist: typeof alb.artist === 'string' ? alb.artist : (alb.primary_artists || alb.music || 'Various Artists'),
+      title: decodeHtml(alb.title),
+      artist: decodeHtml(typeof alb.artist === 'string' ? alb.artist : (alb.primary_artists || alb.music || 'Various Artists')),
       year: alb.year || "",
-      image: alb.image ? alb.image.replace("150x150", "500x500").replace("50x50", "500x500") : null,
+      image: toHdImage(alb.image),
       perma_url: alb.perma_url
     }));
     res.json({ success: true, results });
@@ -1010,20 +1263,20 @@ app.get("/api/saavn/album", async (req, res) => {
 
     const songs = rawSongs.map(s => ({
       id: s.id,
-      title: s.title || s.song,
-      artist: s.singers || s.primary_artists || s.music || "Unknown Artist",
+      title: decodeHtml(s.title || s.song),
+      artist: decodeHtml(s.singers || s.primary_artists || s.music || "Unknown Artist"),
       duration: s.duration,
-      image: s.image ? s.image.replace("150x150", "500x500").replace("50x50", "500x500") : (data.image ? data.image.replace("150x150", "500x500") : null),
+      image: toHdImage(s.image) || toHdImage(data.image),
       has_lyrics: s.has_lyrics === 'true'
     }));
 
     res.json({
       success: true,
       id: data.albumid || albumId,
-      title: data.title || data.name || title,
-      artist: typeof data.artist === 'string' ? data.artist : (data.primary_artists || data.music || artist || 'Various Artists'),
+      title: decodeHtml(data.title || data.name || title),
+      artist: decodeHtml(typeof data.artist === 'string' ? data.artist : (data.primary_artists || data.music || artist || 'Various Artists')),
       year: data.year,
-      image: data.image ? data.image.replace("150x150", "500x500").replace("50x50", "500x500") : null,
+      image: toHdImage(data.image),
       songs
     });
   } catch (err) {
@@ -1043,10 +1296,10 @@ app.get("/api/saavn/playlist/search", async (req, res) => {
     const data = await response.json();
     const results = (data.results || []).map(pl => ({
       id: pl.listid,
-      title: pl.listname || pl.title,
-      image: pl.image ? pl.image.replace("150x150", "500x500").replace("50x50", "500x500") : null,
+      title: decodeHtml(pl.listname || pl.title),
+      image: toHdImage(pl.image),
       count: pl.numsongs || pl.count || 0,
-      artist: pl.artist_name || pl.firstname || "JioSaavn Editor"
+      artist: decodeHtml(pl.artist_name || pl.firstname || "JioSaavn Editor")
     }));
     res.json({ success: true, results });
   } catch (err) {
@@ -1112,18 +1365,18 @@ app.get("/api/saavn/playlist", async (req, res) => {
 
     const songs = rawSongs.map(s => ({
       id: s.id,
-      title: s.title || s.song,
-      artist: s.singers || s.primary_artists || s.music || "Unknown Artist",
+      title: decodeHtml(s.title || s.song),
+      artist: decodeHtml(s.singers || s.primary_artists || s.music || "Unknown Artist"),
       duration: s.duration,
-      image: s.image ? s.image.replace("150x150", "500x500").replace("50x50", "500x500") : (data.image ? data.image.replace("150x150", "500x500") : null),
+      image: toHdImage(s.image) || toHdImage(data.image),
       has_lyrics: s.has_lyrics === 'true'
     }));
 
     res.json({
       success: true,
       id: data.listid || playlistId,
-      title: data.listname || data.title || title,
-      image: data.image ? data.image.replace("150x150", "500x500").replace("50x50", "500x500") : (songs[0]?.image || null),
+      title: decodeHtml(data.listname || data.title || title),
+      image: toHdImage(data.image) || (songs[0]?.image || null),
       count: songs.length,
       songs
     });
@@ -1131,18 +1384,6 @@ app.get("/api/saavn/playlist", async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
-
-// Helper to clean HTML entities in titles and artists
-function decodeHtml(str) {
-  if (!str) return "";
-  return String(str)
-    .replace(/&quot;/g, '"')
-    .replace(/&#039;/g, "'")
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
-}
 
 // Fallback collections for Explore Popular & Recent songs
 const fallbackPopularSongs = [
@@ -1307,42 +1548,41 @@ app.get("/api/saavn/featured", async (req, res) => {
 });
 
 // Recognize Song (Audio Fingerprinting via Shazam API)
-const { exec } = require("child_process");
+const { execFile } = require("child_process");
 const util = require("util");
-const execPromise = util.promisify(exec);
+const execFilePromise = util.promisify(execFile);
 const { Shazam, s16LEToSamplesArray } = require("shazam-api");
 const ffmpegPath = require("@ffmpeg-installer/ffmpeg").path;
 const shazam = new Shazam();
 
 app.post("/api/recognize", async (req, res) => {
-  const tempWebm = path.join(os.tmpdir(), `temp_${Date.now()}.webm`);
-  const tempPcm = path.join(os.tmpdir(), `temp_${Date.now()}.pcm`);
+  const reqId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const tempInput = path.join(os.tmpdir(), `temp_${reqId}.audio`);
+  const tempPcm = path.join(os.tmpdir(), `temp_${reqId}.pcm`);
 
   try {
     const { audioData } = req.body;
     
-    if (!audioData) {
+    if (!audioData || typeof audioData !== "string") {
       return res.status(400).json({ success: false, error: "No audio data provided" });
     }
 
     console.log("🎤 Received audio for recognition... Processing with Free Shazam API");
 
-    // Fix base64 padding if necessary
     let base64String = audioData;
-    // Remove data URI scheme if present (app.js should already do this)
     if (base64String.includes(',')) {
       base64String = base64String.split(',')[1];
     }
     
-    // Write Base64 to webm file
     const audioBuffer = Buffer.from(base64String, "base64");
-    fs.writeFileSync(tempWebm, audioBuffer);
+    if (!audioBuffer.length) {
+      return res.status(400).json({ success: false, error: "Invalid audio data" });
+    }
+    fs.writeFileSync(tempInput, audioBuffer);
 
-    // Convert webm to roughly 16kHz 16-bit mono PCM using FFmpeg
-    // We removed -v quiet to ensure ffmpeg runs robustly (though errors still go to stderr)
-    await execPromise(`"${ffmpegPath}" -i "${tempWebm}" -ar 16000 -ac 1 -f s16le "${tempPcm}" -y`);
+    // Convert recorded audio to 16kHz 16-bit mono PCM using FFmpeg
+    await execFilePromise(ffmpegPath, ["-i", tempInput, "-ar", "16000", "-ac", "1", "-f", "s16le", tempPcm, "-y"]);
 
-    // Read the PCM file and parse it for Shazam
     const pcmData = fs.readFileSync(tempPcm);
     
     if (pcmData.length === 0) {
@@ -1350,19 +1590,15 @@ app.post("/api/recognize", async (req, res) => {
     }
 
     const samples = s16LEToSamplesArray(pcmData);
-
-    // Call Shazam
     const songData = await shazam.recognizeSong(samples);
     
     console.log(`Shazam recognition complete. Sent ${pcmData.length} bytes of audio.`);
 
-    // Clean up temp files
     try {
-      if (fs.existsSync(tempWebm)) fs.unlinkSync(tempWebm);
+      if (fs.existsSync(tempInput)) fs.unlinkSync(tempInput);
       if (fs.existsSync(tempPcm)) fs.unlinkSync(tempPcm);
     } catch (cleanErr) {}
 
-    // Parse Response
     if (songData && songData.track) {
         console.log(`🎶 Recognized: ${songData.track.title} by ${songData.track.subtitle}`);
         res.json({
@@ -1381,9 +1617,8 @@ app.post("/api/recognize", async (req, res) => {
   } catch (err) {
     console.error("Recognize Route Error:", err.message);
     
-    // Clean up temp files on error
     try {
-      if (fs.existsSync(tempWebm)) fs.unlinkSync(tempWebm);
+      if (fs.existsSync(tempInput)) fs.unlinkSync(tempInput);
       if (fs.existsSync(tempPcm)) fs.unlinkSync(tempPcm);
     } catch (cleanErr) {}
 

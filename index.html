@@ -48,9 +48,12 @@
     <script>
         try {
             var path = window.location.pathname + window.location.search;
-            var hash = window.location.hash || '#explore';
+            var rawHash = (window.location.hash || '').replace('#', '');
+            var validViews = ['explore', 'search', 'charts', 'library'];
+            var initialView = validViews.indexOf(rawHash) !== -1 ? rawHash : 'explore';
+            var hash = '#' + initialView;
             window.history.replaceState({ view: 'explore', isBase: true, isRoot: true }, '', path);
-            window.history.pushState({ view: 'explore', modal: null, isGuard: true }, '', hash);
+            window.history.pushState({ view: initialView, modal: null, isGuard: true }, '', hash);
         } catch (e) {}
     </script>
 </head>

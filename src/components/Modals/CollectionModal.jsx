@@ -74,10 +74,13 @@ export default function CollectionModal() {
             meta: `${data.songs.length} Tracks ${data.year ? `• ${data.year}` : ''}`,
             songs: data.songs,
           });
+        } else {
+          setCollection((prev) => prev ? { ...prev, meta: '0 Tracks' } : prev);
         }
       })
       .catch((err) => {
         console.error('Error fetching collection:', err);
+        setCollection((prev) => prev ? { ...prev, meta: 'Failed to load tracks' } : prev);
       })
       .finally(() => setLoading(false));
   }, [activeModal, modalData]);
@@ -327,10 +330,14 @@ export default function CollectionModal() {
                           onClick={(e) => {
                             e.stopPropagation();
                             removeTrackFromPlaylist(collection.id, idx);
-                            setCollection((prev) => ({
-                              ...prev,
-                              songs: prev.songs.filter((_, i) => i !== idx),
-                            }));
+                            setCollection((prev) => {
+                              const nextSongs = prev.songs.filter((_, i) => i !== idx);
+                              return {
+                                ...prev,
+                                songs: nextSongs,
+                                meta: `${nextSongs.length} Songs`,
+                              };
+                            });
                           }}
                           style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '14px' }}
                           title="Remove from Playlist"

@@ -26,9 +26,21 @@ export default function SearchView() {
   const [listeningTab, setListeningTab] = useState(null);
   const [recognizingTab, setRecognizingTab] = useState(null);
 
-  const { playMusic } = usePlayer();
+  const { playMusic, currentTrack, isPlaying, pauseMusic, resumeMusic } = usePlayer();
   const { isTrackLiked, toggleTrackLike } = useLibrary();
   const { openModal, showToast, pendingArtistSearch, setPendingArtistSearch } = useUI();
+
+  const activeMicStreamRef = useRef(null);
+  const micTimeoutRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (micTimeoutRef.current) clearTimeout(micTimeoutRef.current);
+      if (activeMicStreamRef.current) {
+        activeMicStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
 
   // Handle pending artist search from Charts
   useEffect(() => {
@@ -71,7 +83,7 @@ export default function SearchView() {
     const track = (query !== null ? query : trackQuery).trim();
     const artist = trackArtistQuery.trim();
     if (!track) {
-      alert('Please enter a track name');
+      showToast('Enter a track name', 'Please type a song name to search', 'warning');
       return;
     }
     setIsLoading(true);
@@ -99,7 +111,7 @@ export default function SearchView() {
   const handleSearchAlbum = async (query = null) => {
     const q = (query !== null ? query : albumQuery).trim();
     if (!q) {
-      alert('Please enter an album name');
+      showToast('Enter an album name', 'Please type an album name to search', 'warning');
       return;
     }
     setIsLoading(true);
@@ -125,7 +137,7 @@ export default function SearchView() {
   const handleSearchPlaylist = async (query = null) => {
     const q = (query !== null ? query : playlistQuery).trim();
     if (!q) {
-      alert('Please enter a playlist keyword');
+      showToast('Enter a playlist keyword', 'Please type a keyword to search playlists', 'warning');
       return;
     }
     setIsLoading(true);
@@ -150,8 +162,14 @@ export default function SearchView() {
   // Voice Search / Shazam Recognition
   const startVoiceSearch = async (tabType) => {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      alert('Microphone access is not supported on this device/browser.');
+      showToast('Microphone unavailable', 'Microphone access is not supported in this browser.', 'error');
       return;
+    }
+
+    if (micTimeoutRef.current) clearTimeout(micTimeoutRef.current);
+    if (activeMicStreamRef.current) {
+      activeMicStreamRef.current.getTracks().forEach((t) => t.stop());
+      activeMicStreamRef.current = null;
     }
 
     setListeningTab(tabType);
@@ -169,6 +187,7 @@ export default function SearchView() {
 
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      activeMicStreamRef.current = stream;
       mediaRecorder = new MediaRecorder(stream);
       const audioChunks = [];
 
@@ -179,13 +198,14 @@ export default function SearchView() {
       mediaRecorder.addEventListener('stop', async () => {
         if (speechDetected) {
           stream.getTracks().forEach((track) => track.stop());
+          activeMicStreamRef.current = null;
           return;
         }
 
         setListeningTab(null);
         setRecognizingTab(tabType);
 
-        const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+        const audioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
         const reader = new FileReader();
         reader.readAsDataURL(audioBlob);
         reader.onloadend = async () => {
@@ -219,6 +239,7 @@ export default function SearchView() {
           } finally {
             setRecognizingTab(null);
             stream.getTracks().forEach((track) => track.stop());
+            activeMicStreamRef.current = null;
           }
         };
       });
@@ -253,7 +274,7 @@ export default function SearchView() {
 
       mediaRecorder.start(1000);
 
-      setTimeout(() => {
+      micTimeoutRef.current = setTimeout(() => {
         if (!speechDetected && mediaRecorder.state === 'recording') {
           if (recognition) {
             try {
@@ -267,7 +288,7 @@ export default function SearchView() {
       console.error('Mic error:', err);
       setListeningTab(null);
       setRecognizingTab(null);
-      alert('Could not access microphone.');
+      showToast('Microphone access denied', 'Could not access microphone.', 'error');
     }
   };
 
@@ -483,14 +504,15 @@ export default function SearchView() {
                   <div
                     className={`artist-bio ${bioCollapsed ? 'collapsed' : ''}`}
                     id="artistBio"
-                    dangerouslySetInnerHTML={{ __html: resultsData.data.artist.bio || 'No bio available' }}
-                  />
+                  >
+                    {resultsData.data.artist.bio || 'No bio available'}
+                  </div>
                   <span className="read-more" id="readMoreBtn" onClick={() => setBioCollapsed(!bioCollapsed)}>
                     {bioCollapsed ? 'Read More' : 'Read Less'}
                   </span>
                   {resultsData.data.artist.url && (
                     <a href={resultsData.data.artist.url} target="_blank" rel="noreferrer" className="artist-link">
-                      <i className="fas fa-external-link-alt"></i> View on Last.fm
+                      <i className="fas fa-external-link-alt"></i> View Artist Profile
                     </a>
                   )}
                 </div>
@@ -506,27 +528,53 @@ export default function SearchView() {
                   </div>
                   <div className="tracks-grid">
                     {resultsData.data.top_tracks.map((track, index) => {
-                      const artistName = resultsData.data.artist.name;
+                      const artistName = track.artist || resultsData.data.artist.name;
+                      const trackImg = track.image || resultsData.data.artist.image || '';
                       const query = `${track.name} ${artistName}`;
                       const liked = isTrackLiked(track.name, artistName);
+                      const isThis = currentTrack?.track?.toLowerCase() === track.name?.toLowerCase();
                       const trackQueue = resultsData.data.top_tracks.map((t) => ({
                         track: t.name,
-                        artist: artistName,
-                        image: '',
+                        artist: t.artist || resultsData.data.artist.name,
+                        image: t.image || resultsData.data.artist.image || '',
+                        id: t.id || '',
                       }));
 
+                      const handlePlayArtistTrack = () => {
+                        if (isThis) {
+                          if (isPlaying) pauseMusic();
+                          else resumeMusic();
+                        } else {
+                          playMusic(track.name, artistName, trackImg, trackQueue, index);
+                        }
+                      };
+
                       return (
-                        <div key={index} className="track-item">
-                          <div
-                            className="track-info"
-                            onClick={() => playMusic(track.name, artistName, '', trackQueue, index)}
-                          >
+                        <div key={track.id || index} className={`track-item ${isThis && isPlaying ? 'track-item-playing' : ''}`}>
+                          {trackImg && (
+                            <div className="track-thumbnail-wrap" onClick={handlePlayArtistTrack}>
+                              <img
+                                src={trackImg}
+                                className="track-thumbnail-img"
+                                alt={track.name}
+                                onError={(e) => {
+                                  e.target.onerror = null;
+                                  e.target.src = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
+                                }}
+                              />
+                            </div>
+                          )}
+                          <div className="track-info" onClick={handlePlayArtistTrack}>
                             <div className="track-name">
                               {index + 1}. {track.name}
                             </div>
                             <div className="track-stats">
-                              <i className="fas fa-users"></i> {formatNumber(track.listeners)} listeners |{' '}
-                              <i className="fas fa-play"></i> {formatNumber(track.playcount)} plays
+                              <i className="fas fa-microphone"></i> {artistName}
+                              {Number(track.playcount) > 0 && (
+                                <>
+                                  {' '}• <i className="fas fa-play"></i> {formatNumber(track.playcount)} plays
+                                </>
+                              )}
                             </div>
                           </div>
                           <div className="track-actions">
@@ -534,7 +582,7 @@ export default function SearchView() {
                               className={`${liked ? 'fas' : 'far'} fa-heart`}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                toggleTrackLike(track.name, artistName, '');
+                                toggleTrackLike(track.name, artistName, trackImg);
                               }}
                               style={{
                                 color: liked ? 'var(--neon-pink)' : 'var(--text-muted)',
@@ -547,7 +595,7 @@ export default function SearchView() {
                               className="fas fa-plus"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                openModal('addToPl', { track: track.name, artist: artistName, image: '' });
+                                openModal('addToPl', { track: track.name, artist: artistName, image: trackImg });
                               }}
                               style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '15px' }}
                               title="Add to Playlist"
@@ -562,11 +610,8 @@ export default function SearchView() {
                             >
                               <i className="fab fa-youtube"></i>
                             </a>
-                            <div
-                              className="track-play"
-                              onClick={() => playMusic(track.name, artistName, '', trackQueue, index)}
-                            >
-                              <i className="fas fa-play"></i>
+                            <div className="track-play" onClick={handlePlayArtistTrack}>
+                              <i className={`fas ${isThis && isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
                             </div>
                           </div>
                         </div>
@@ -595,8 +640,9 @@ export default function SearchView() {
                           onClick={() =>
                             openModal('collection', {
                               type: 'album',
+                              id: album.id || '',
                               title: album.name,
-                              artist: resultsData.data.artist.name,
+                              artist: album.artist || resultsData.data.artist.name,
                               image: albumImg,
                             })
                           }
