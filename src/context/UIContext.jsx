@@ -72,6 +72,7 @@ export function UIProvider({ children }) {
   const showToastRef = useRef(showToast);
   const isExitingRef = useRef(false);
   const guardGestureArmedRef = useRef(false);
+  const ignoreNextPopStateRef = useRef(false);
 
   useEffect(() => {
     showToastRef.current = showToast;
@@ -127,6 +128,10 @@ export function UIProvider({ children }) {
     }
 
     const handlePopState = (e) => {
+      if (ignoreNextPopStateRef.current) {
+        ignoreNextPopStateRef.current = false;
+        return;
+      }
       if (isExitingRef.current) {
         return;
       }
@@ -227,12 +232,14 @@ export function UIProvider({ children }) {
     activeModalRef.current = type;
     setActiveModal(type);
     setModalData(data);
-    // Push modal entry into browser history so hardware/browser back closes it!
-    window.history.pushState(
-      { view: currentViewRef.current, modal: type },
-      '',
-      `#${currentViewRef.current || 'explore'}`
-    );
+    const nextState = { view: currentViewRef.current, modal: type };
+    const nextHash = `#${currentViewRef.current || 'explore'}`;
+    if (window.history.state?.modal) {
+      window.history.replaceState(nextState, '', nextHash);
+    } else {
+      // Push modal entry into browser history so hardware/browser back closes it!
+      window.history.pushState(nextState, '', nextHash);
+    }
   }, []);
 
   const closeModal = useCallback(() => {
@@ -241,6 +248,7 @@ export function UIProvider({ children }) {
     setActiveModal(null);
     setModalData(null);
     if (window.history.state?.modal) {
+      ignoreNextPopStateRef.current = true;
       window.history.back();
     }
   }, []);

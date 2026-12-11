@@ -31,11 +31,19 @@ export default function SearchView() {
   const { openModal, showToast, pendingArtistSearch, setPendingArtistSearch } = useUI();
 
   const activeMicStreamRef = useRef(null);
+  const activeRecognitionRef = useRef(null);
   const micTimeoutRef = useRef(null);
+  const micSessionRef = useRef(0);
 
   useEffect(() => {
     return () => {
+      micSessionRef.current++;
       if (micTimeoutRef.current) clearTimeout(micTimeoutRef.current);
+      if (activeRecognitionRef.current) {
+        try {
+          activeRecognitionRef.current.abort();
+        } catch (e) {}
+      }
       if (activeMicStreamRef.current) {
         activeMicStreamRef.current.getTracks().forEach((t) => t.stop());
       }
@@ -56,7 +64,7 @@ export default function SearchView() {
 
   // Search Artist
   const handleSearchArtist = async (query = null) => {
-    const q = (query !== null ? query : artistQuery).trim() || 'Arijit Singh';
+    const q = (typeof query === 'string' ? query : artistQuery).trim() || 'Arijit Singh';
     if (!q) return;
     setIsLoading(true);
     setResultsData(null);
@@ -80,7 +88,7 @@ export default function SearchView() {
 
   // Search Track
   const handleSearchTrack = async (query = null) => {
-    const track = (query !== null ? query : trackQuery).trim();
+    const track = (typeof query === 'string' ? query : trackQuery).trim();
     const artist = trackArtistQuery.trim();
     if (!track) {
       showToast('Enter a track name', 'Please type a song name to search', 'warning');
@@ -109,7 +117,7 @@ export default function SearchView() {
 
   // Search Album
   const handleSearchAlbum = async (query = null) => {
-    const q = (query !== null ? query : albumQuery).trim();
+    const q = (typeof query === 'string' ? query : albumQuery).trim();
     if (!q) {
       showToast('Enter an album name', 'Please type an album name to search', 'warning');
       return;
@@ -135,7 +143,7 @@ export default function SearchView() {
 
   // Search Playlist
   const handleSearchPlaylist = async (query = null) => {
-    const q = (query !== null ? query : playlistQuery).trim();
+    const q = (typeof query === 'string' ? query : playlistQuery).trim();
     if (!q) {
       showToast('Enter a playlist keyword', 'Please type a keyword to search playlists', 'warning');
       return;
@@ -166,7 +174,14 @@ export default function SearchView() {
       return;
     }
 
+    const sessionId = ++micSessionRef.current;
     if (micTimeoutRef.current) clearTimeout(micTimeoutRef.current);
+    if (activeRecognitionRef.current) {
+      try {
+        activeRecognitionRef.current.abort();
+      } catch (e) {}
+      activeRecognitionRef.current = null;
+    }
     if (activeMicStreamRef.current) {
       activeMicStreamRef.current.getTracks().forEach((t) => t.stop());
       activeMicStreamRef.current = null;
@@ -183,10 +198,15 @@ export default function SearchView() {
       recognition = new SpeechRecognition();
       recognition.continuous = false;
       recognition.interimResults = false;
+      activeRecognitionRef.current = recognition;
     }
 
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (micSessionRef.current !== sessionId) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       activeMicStreamRef.current = stream;
       mediaRecorder = new MediaRecorder(stream);
       const audioChunks = [];
@@ -196,9 +216,9 @@ export default function SearchView() {
       });
 
       mediaRecorder.addEventListener('stop', async () => {
-        if (speechDetected) {
+        if (speechDetected || micSessionRef.current !== sessionId) {
           stream.getTracks().forEach((track) => track.stop());
-          activeMicStreamRef.current = null;
+          if (activeMicStreamRef.current === stream) activeMicStreamRef.current = null;
           return;
         }
 
@@ -206,10 +226,28 @@ export default function SearchView() {
         setRecognizingTab(tabType);
 
         const audioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+        if (!audioBlob.size) {
+          setRecognizingTab(null);
+          stream.getTracks().forEach((track) => track.stop());
+          if (activeMicStreamRef.current === stream) activeMicStreamRef.current = null;
+          showToast('Audio Recognition', 'No audio captured. Please try again.', 'warning');
+          return;
+        }
         const reader = new FileReader();
         reader.readAsDataURL(audioBlob);
         reader.onloadend = async () => {
-          let base64data = reader.result.split(',')[1];
+          if (micSessionRef.current !== sessionId) {
+            stream.getTracks().forEach((track) => track.stop());
+            return;
+          }
+          const base64data = typeof reader.result === 'string' ? reader.result.split(',')[1] : '';
+          if (!base64data) {
+            setRecognizingTab(null);
+            stream.getTracks().forEach((track) => track.stop());
+            if (activeMicStreamRef.current === stream) activeMicStreamRef.current = null;
+            showToast('Audio Recognition', 'Empty audio recording. Please try again.', 'warning');
+            return;
+          }
           try {
             const response = await fetch('/api/recognize', {
               method: 'POST',
@@ -217,6 +255,7 @@ export default function SearchView() {
               body: JSON.stringify({ audioData: base64data }),
             });
             const data = await response.json();
+            if (micSessionRef.current !== sessionId) return;
             if (data.success && data.title) {
               setActiveTab('track');
               setTrackQuery(data.title);
@@ -235,18 +274,24 @@ export default function SearchView() {
               showToast('Audio Recognition', data.error || 'Song not recognized. Please move closer to speaker.', 'error');
             }
           } catch (err) {
-            showToast('Recognition Error', 'Error contacting recognition service.', 'error');
+            if (micSessionRef.current === sessionId) {
+              showToast('Recognition Error', 'Error contacting recognition service.', 'error');
+            }
           } finally {
-            setRecognizingTab(null);
+            if (micSessionRef.current === sessionId) {
+              setRecognizingTab(null);
+            }
             stream.getTracks().forEach((track) => track.stop());
-            activeMicStreamRef.current = null;
+            if (activeMicStreamRef.current === stream) activeMicStreamRef.current = null;
           }
         };
       });
 
       if (recognition) {
         recognition.onresult = (event) => {
+          if (micSessionRef.current !== sessionId) return;
           speechDetected = true;
+          if (micTimeoutRef.current) clearTimeout(micTimeoutRef.current);
           if (mediaRecorder.state === 'recording') mediaRecorder.stop();
 
           const transcript = event.results[0][0].transcript;
@@ -275,7 +320,7 @@ export default function SearchView() {
       mediaRecorder.start(1000);
 
       micTimeoutRef.current = setTimeout(() => {
-        if (!speechDetected && mediaRecorder.state === 'recording') {
+        if (micSessionRef.current === sessionId && !speechDetected && mediaRecorder.state === 'recording') {
           if (recognition) {
             try {
               recognition.stop();
@@ -385,7 +430,7 @@ export default function SearchView() {
                 onChange={(e) => setTrackArtistQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSearchTrack()}
               />
-              <button className="search-btn" onClick={handleSearchTrack}>
+              <button className="search-btn" onClick={() => handleSearchTrack()}>
                 <i className="fas fa-search"></i> Search Track
               </button>
             </div>
@@ -413,7 +458,7 @@ export default function SearchView() {
                   <i className={recognizingTab === 'album' ? 'fas fa-spinner fa-spin' : 'fas fa-microphone'}></i>
                 </button>
               </div>
-              <button className="search-btn" onClick={handleSearchAlbum}>
+              <button className="search-btn" onClick={() => handleSearchAlbum()}>
                 <i className="fas fa-search"></i> Search Album
               </button>
             </div>
@@ -441,7 +486,7 @@ export default function SearchView() {
                   <i className={recognizingTab === 'playlist' ? 'fas fa-spinner fa-spin' : 'fas fa-microphone'}></i>
                 </button>
               </div>
-              <button className="search-btn" onClick={handleSearchPlaylist}>
+              <button className="search-btn" onClick={() => handleSearchPlaylist()}>
                 <i className="fas fa-search"></i> Search Playlist
               </button>
             </div>
@@ -691,12 +736,21 @@ export default function SearchView() {
                     image: t.image || '',
                     id: t.id || '',
                   }));
+                  const isThis = currentTrack?.track?.toLowerCase() === trackName?.toLowerCase();
+                  const handlePlayTrackResult = () => {
+                    if (isThis) {
+                      if (isPlaying) pauseMusic();
+                      else resumeMusic();
+                    } else {
+                      playMusic(trackName, artistName, trackImg, trackQueue, index);
+                    }
+                  };
 
                   return (
-                    <div key={index} className="track-item">
+                    <div key={track.id || index} className={`track-item ${isThis && isPlaying ? 'track-item-playing' : ''}`}>
                       <div
                         className="track-thumbnail-wrap"
-                        onClick={() => playMusic(trackName, artistName, trackImg, trackQueue, index)}
+                        onClick={handlePlayTrackResult}
                       >
                         <img
                           src={trackImg}
@@ -711,7 +765,7 @@ export default function SearchView() {
                       </div>
                       <div
                         className="track-info"
-                        onClick={() => playMusic(trackName, artistName, trackImg, trackQueue, index)}
+                        onClick={handlePlayTrackResult}
                       >
                         <div className="track-name">
                           {index + 1}. {trackName}
@@ -761,9 +815,9 @@ export default function SearchView() {
                         </a>
                         <div
                           className="track-play"
-                          onClick={() => playMusic(trackName, artistName, trackImg, trackQueue, index)}
+                          onClick={handlePlayTrackResult}
                         >
-                          <i className="fas fa-play"></i>
+                          <i className={`fas ${isThis && isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
                         </div>
                       </div>
                     </div>

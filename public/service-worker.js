@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v30-search-fixes';
+const CACHE_NAME = 'melodysphere-v31-bugfixes';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
@@ -42,8 +42,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Skip audio streams & proxy
-  if (url.pathname.startsWith('/api/saavn/stream') || url.pathname.startsWith('/api/yt')) {
+  // Skip all API routes (streams, downloads, recognition, library)
+  if (url.pathname.startsWith('/api/')) {
     return;
   }
 

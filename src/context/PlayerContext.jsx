@@ -28,6 +28,7 @@ export function PlayerProvider({ children }) {
   const playRequestIdRef = useRef(0);
   const lastPrevTapRef = useRef(0);
   const volumeRef = useRef(100);
+  const lastVolumeRef = useRef(100);
   const isMutedRef = useRef(false);
 
   // Sync refs to prevent stale closures in event listeners
@@ -76,52 +77,7 @@ export function PlayerProvider({ children }) {
     } else {
       document.body.classList.remove('player-active');
     }
-    // Sync OS MediaSession with latest action callbacks
-  useEffect(() => {
-    if ('mediaSession' in navigator && currentTrack) {
-      navigator.mediaSession.metadata = new window.MediaMetadata({
-        title: currentTrack.track,
-        artist: currentTrack.artist,
-        artwork: currentTrack.image ? [{ src: currentTrack.image, sizes: '512x512', type: 'image/jpeg' }] : [],
-      });
-
-      navigator.mediaSession.setActionHandler('play', () => togglePlay());
-      navigator.mediaSession.setActionHandler('pause', () => togglePlay());
-      navigator.mediaSession.setActionHandler('previoustrack', () => playPrevious());
-      navigator.mediaSession.setActionHandler('nexttrack', () => playNext(false));
-    }
-  }, [currentTrack, togglePlay, playPrevious, playNext]);
-
-  // Global keyboard shortcuts matching player tooltips
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (!isPlayerVisible) return;
-      const tag = (e.target?.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) {
-        return;
-      }
-      if (e.code === 'Space') {
-        e.preventDefault();
-        togglePlay();
-      } else if (e.shiftKey && e.key === 'ArrowRight') {
-        e.preventDefault();
-        playNext(false);
-      } else if (e.shiftKey && e.key === 'ArrowLeft') {
-        e.preventDefault();
-        playPrevious();
-      } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-        const key = e.key.toLowerCase();
-        if (key === 's') toggleShuffle();
-        else if (key === 'r') toggleRepeat();
-        else if (key === 'm') toggleMute();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPlayerVisible, togglePlay, playNext, playPrevious, toggleShuffle, toggleRepeat, toggleMute]);
-
-  return () => {
+    return () => {
       document.body.classList.remove('player-active');
     };
   }, [isPlayerVisible]);
@@ -372,6 +328,7 @@ export function PlayerProvider({ children }) {
           track,
           artist,
           image: finalImg,
+          streamUrl: null,
           youtubeId: ytData.videoId,
         }));
       } else {
@@ -490,6 +447,7 @@ export function PlayerProvider({ children }) {
     // If audio has played for more than 3 seconds and not tapped twice quickly, rewind to start
     if (audioRef.current && audioRef.current.currentTime > 3 && now - lastPrevTapRef.current > 2000) {
       audioRef.current.currentTime = 0;
+      setCurrentTime(0);
       lastPrevTapRef.current = now;
       return;
     }
@@ -498,6 +456,7 @@ export function PlayerProvider({ children }) {
         const ytTime = ytPlayerRef.current.getCurrentTime();
         if (ytTime > 3 && now - lastPrevTapRef.current > 2000) {
           ytPlayerRef.current.seekTo(0, true);
+          setCurrentTime(0);
           lastPrevTapRef.current = now;
           return;
         }
@@ -521,9 +480,12 @@ export function PlayerProvider({ children }) {
   }, [playTrackByIndex]);
 
   const closePlayer = useCallback(() => {
+    playRequestIdRef.current++;
     isChangingSongRef.current = true;
+    setIsLoading(false);
     setIsPlaying(false);
     setIsPlayerVisible(false);
+    setPlaybackSource(null);
     setCurrentTrack(null);
     setSleepTimerState(null);
 
@@ -598,6 +560,7 @@ export function PlayerProvider({ children }) {
 
   const changeVolume = useCallback((val) => {
     setVolume(val);
+    if (val > 0) lastVolumeRef.current = val;
     setIsMuted(val === 0);
     if (audioRef.current) audioRef.current.volume = val / 100;
     if (ytPlayerRef.current && ytPlayerRef.current.setVolume) {
@@ -609,7 +572,7 @@ export function PlayerProvider({ children }) {
 
   const toggleMute = useCallback(() => {
     if (isMuted) {
-      changeVolume(50);
+      changeVolume(lastVolumeRef.current > 0 ? lastVolumeRef.current : 50);
     } else {
       changeVolume(0);
     }
