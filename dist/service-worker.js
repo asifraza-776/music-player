@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v31-bugfixes';
+const CACHE_NAME = 'melodysphere-v32-mobile-input-fix';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

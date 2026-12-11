@@ -381,6 +381,9 @@ export default function SearchView() {
                 <input
                   type="text"
                   id="artistInput"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
                   placeholder="Type artist name (e.g. Arijit Singh, Atif Aslam)..."
                   value={artistQuery}
                   onChange={(e) => setArtistQuery(e.target.value)}
@@ -409,6 +412,9 @@ export default function SearchView() {
                 <input
                   type="text"
                   id="trackInput"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
                   placeholder="Enter track name..."
                   value={trackQuery}
                   onChange={(e) => setTrackQuery(e.target.value)}
@@ -425,6 +431,9 @@ export default function SearchView() {
               <input
                 type="text"
                 id="trackArtistInput"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
                 placeholder="Artist name (optional)"
                 value={trackArtistQuery}
                 onChange={(e) => setTrackArtistQuery(e.target.value)}
@@ -445,6 +454,9 @@ export default function SearchView() {
                 <input
                   type="text"
                   id="albumInput"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
                   placeholder="Type album name (e.g. Aashiqui 2, Rockstar, Animal)..."
                   value={albumQuery}
                   onChange={(e) => setAlbumQuery(e.target.value)}
@@ -473,6 +485,9 @@ export default function SearchView() {
                 <input
                   type="text"
                   id="playlistInput"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
                   placeholder="Type playlist keyword (e.g. Romantic, Lo-Fi, Party)..."
                   value={playlistQuery}
                   onChange={(e) => setPlaylistQuery(e.target.value)}

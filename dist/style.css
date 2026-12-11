@@ -1,5 +1,6 @@
 /* Modern Dark Glassmorphism Theme for MelodySphere */
 :root {
+    color-scheme: dark;
     --bg-color: #0f0c29;
     --bg-gradient: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
     --glass-bg: rgba(25, 25, 35, 0.65);
@@ -278,12 +279,34 @@ body::after {
     gap: 10px;
 }
 
+input[type="text"],
+input[type="search"],
+input[type="number"] {
+    appearance: none;
+    -webkit-appearance: none;
+    color-scheme: dark;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+    -webkit-text-fill-color: var(--text-main) !important;
+    caret-color: var(--text-main) !important;
+    box-shadow: none !important;
+    -webkit-box-shadow: none !important;
+    transition: background-color 999999s ease-in-out 0s, color 999999s ease-in-out 0s !important;
+}
+
 .search-input-wrap input {
     flex: 1;
     min-width: 0;
     padding: 12px 10px;
-    background: transparent;
+    background: transparent !important;
+    background-color: transparent !important;
     border: none;
+    border-radius: 0;
+    box-shadow: none;
     color: var(--text-main);
     font-size: 16px;
     outline: none;
@@ -1554,14 +1577,6 @@ input[type="range"].custom-slider::-moz-range-thumb {
         gap: 10px;
     }
     
-    .search-box input {
-        width: 100%;
-        padding: 12px 15px;
-        border-radius: 12px;
-        background: rgba(0, 0, 0, 0.25);
-        font-size: 14px;
-    }
-    
     .search-box button.search-btn {
         width: 100%;
         padding: 12px;
@@ -2472,13 +2487,20 @@ input[type="range"].custom-slider::-moz-range-thumb {
 
     .search-input-wrap input {
         flex: 1 !important;
+        width: auto !important;
         min-width: 0 !important;
         padding: 9px 0 !important;
         font-size: 13.5px !important;
         background: transparent !important;
+        background-color: transparent !important;
         border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        -webkit-appearance: none !important;
+        appearance: none !important;
         outline: none !important;
         color: var(--text-main) !important;
+        -webkit-text-fill-color: var(--text-main) !important;
     }
 
     .search-input-wrap .mic-btn {
@@ -2541,13 +2563,20 @@ input[type="range"].custom-slider::-moz-range-thumb {
 
     .track-input-row input {
         flex: 1 !important;
+        width: auto !important;
         min-width: 0 !important;
         padding: 8px 0 !important;
         font-size: 13px !important;
         background: transparent !important;
+        background-color: transparent !important;
         border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        -webkit-appearance: none !important;
+        appearance: none !important;
         outline: none !important;
         color: #fff !important;
+        -webkit-text-fill-color: #fff !important;
     }
 
     .track-input-row .mic-btn {
