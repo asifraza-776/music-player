@@ -200,15 +200,24 @@ export default function MusicPlayer() {
 
           <div className="player-actions-cluster">
             <div className="player-left-tools">
-              <button
-                className={`player-action-btn sleep-glow-btn ${sleepTimer ? 'active' : ''}`}
-                id="sleepTimerBtn"
-                onClick={() => openModal('sleep')}
-                title="Sleep Timer"
+              <a
+                id="downloadBtn"
+                href={downloadUrl}
+                download={currentTrack?.track ? `${currentTrack.track}.mp3` : ''}
+                className="player-action-btn download-glow-btn"
+                title="Download Song (.mp3)"
+                style={{ display: currentTrack ? 'inline-flex' : 'none' }}
+                onClick={() => {
+                  if (currentTrack?.track && showToast) {
+                    showToast('Downloading song...', currentTrack.track, 'info');
+                  }
+                }}
               >
-                <i className="fas fa-moon"></i>
-                <span className="sleep-active-dot" id="sleepActiveDot" style={{ display: sleepTimer ? 'block' : 'none' }}></span>
-              </button>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" color="currentColor" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M2.99969 17.0002C2.99969 17.9302 2.99969 18.3952 3.10192 18.7767C3.37932 19.8119 4.18796 20.6206 5.22324 20.898C5.60474 21.0002 6.06972 21.0002 6.99969 21.0002L16.9997 21.0002C17.9297 21.0002 18.3947 21.0002 18.7762 20.898C19.8114 20.6206 20.6201 19.8119 20.8975 18.7767C20.9997 18.3952 20.9997 17.9302 20.9997 17.0002" />
+                  <path d="M16.4998 11.5002C16.4998 11.5002 13.1856 16.0002 11.9997 16.0002C10.8139 16.0002 7.49976 11.5002 7.49976 11.5002M11.9997 15.0002V3.00016" />
+                </svg>
+              </a>
             </div>
 
             <div className="player-buttons">
@@ -260,21 +269,15 @@ export default function MusicPlayer() {
               >
                 <i className="fas fa-quote-right"></i>
               </button>
-              <a
-                id="downloadBtn"
-                href={downloadUrl}
-                download={currentTrack?.track ? `${currentTrack.track}.mp3` : ''}
-                className="player-action-btn download-glow-btn"
-                title="Download Song (.mp3)"
-                style={{ display: currentTrack ? 'inline-flex' : 'none' }}
-                onClick={() => {
-                  if (currentTrack?.track && showToast) {
-                    showToast('Downloading song...', currentTrack.track, 'info');
-                  }
-                }}
+              <button
+                className={`player-action-btn sleep-glow-btn ${sleepTimer ? 'active' : ''}`}
+                id="sleepTimerBtn"
+                onClick={() => openModal('sleep')}
+                title="Sleep Timer"
               >
-                <i className="fas fa-arrow-down"></i>
-              </a>
+                <i className="fas fa-moon"></i>
+                <span className="sleep-active-dot" id="sleepActiveDot" style={{ display: sleepTimer ? 'block' : 'none' }}></span>
+              </button>
               <div className="volume-control-wrap">
                 <i
                   className={`fas ${isMuted || volume === 0 ? 'fa-volume-mute' : volume < 50 ? 'fa-volume-down' : 'fa-volume-up'}`}

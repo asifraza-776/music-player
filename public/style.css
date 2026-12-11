@@ -2048,11 +2048,14 @@ input[type="range"].custom-slider::-moz-range-thumb {
     color: #fff !important;
 }
 
-.download-glow-btn i {
+.download-glow-btn i,
+.download-glow-btn svg {
     transition: transform 0.2s ease;
+    display: block;
 }
 
-.download-glow-btn:hover i {
+.download-glow-btn:hover i,
+.download-glow-btn:hover svg {
     transform: translateY(1px);
 }
 

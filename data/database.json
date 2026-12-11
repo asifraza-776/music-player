@@ -143,6 +143,28 @@
       "likedAlbums": [],
       "likedPlaylists": [],
       "customPlaylists": []
+    },
+    "usr_mxj9xy9q_gumc3it": {
+      "likedTracks": [],
+      "likedAlbums": [
+        {
+          "id": "1139549",
+          "title": "Aashiqui 2",
+          "artist": "Jeet Gannguli, Mithoon, Ankit Tiwari",
+          "image": "https://c.saavncdn.com/430/Aashiqui-2-Hindi-2013-500x500.jpg"
+        }
+      ],
+      "likedPlaylists": [],
+      "customPlaylists": [
+        {
+          "id": "pl_1797013618756_7sss",
+          "name": "QA Delete Mix",
+          "description": "",
+          "createdAt": "2026-12-11T18:26:58.756Z",
+          "image": "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60",
+          "tracks": []
+        }
+      ]
     }
   }
 }

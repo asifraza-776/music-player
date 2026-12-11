@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v36-library-delete-fix';
+const CACHE_NAME = 'melodysphere-v37-player-download-svg';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
