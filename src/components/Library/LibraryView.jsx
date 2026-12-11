@@ -7,7 +7,7 @@ export default function LibraryView() {
   const [activeTab, setActiveTab] = useState('songs');
   const { library, toggleTrackLike, toggleAlbumLike, togglePlaylistLike, deletePlaylist } = useLibrary();
   const { playMusic, pauseMusic, resumeMusic, currentTrack, isPlaying } = usePlayer();
-  const { openModal } = useUI();
+  const { openModal, showToast } = useUI();
 
   const likedTracks = library.likedTracks || [];
   const likedAlbums = library.likedAlbums || [];
@@ -69,7 +69,11 @@ export default function LibraryView() {
               likedTracks.map((item, index) => {
                 const query = `${item.track} ${item.artist}`;
                 const songImg = item.image || defaultImg;
-                const isThis = currentTrack && currentTrack.track?.toLowerCase().trim() === (item.track || '').toLowerCase().trim();
+                const tLower = (item.track || '').toLowerCase().trim();
+                const isThis =
+                  currentTrack &&
+                  ((currentTrack.track || '').toLowerCase().trim() === tLower ||
+                    (currentTrack.sourceTitle || '').toLowerCase().trim() === tLower);
 
                 const handleTrackClick = () => {
                   if (isThis) {
@@ -198,15 +202,20 @@ export default function LibraryView() {
                       <span style={{ color: 'var(--neon-cyan)' }}>
                         <i className="fas fa-bookmark"></i> Saved
                       </span>
-                      <i
-                        className="fas fa-trash"
+                      <button
+                        type="button"
+                        className="card-delete-btn"
+                        aria-label="Remove saved album"
                         onClick={(e) => {
+                          e.preventDefault();
                           e.stopPropagation();
                           toggleAlbumLike({ id: alb.id, title: alb.title });
+                          showToast('Removed from Saved Albums', alb.title, 'info');
                         }}
-                        style={{ cursor: 'pointer', color: 'var(--text-muted)' }}
                         title="Remove"
-                      ></i>
+                      >
+                        <i className="fas fa-trash"></i>
+                      </button>
                     </div>
                   </div>
                 );
@@ -252,15 +261,20 @@ export default function LibraryView() {
                       <span style={{ color: 'var(--neon-cyan)' }}>
                         <i className="fas fa-bookmark"></i> Saved
                       </span>
-                      <i
-                        className="fas fa-trash"
+                      <button
+                        type="button"
+                        className="card-delete-btn"
+                        aria-label="Remove saved playlist"
                         onClick={(e) => {
+                          e.preventDefault();
                           e.stopPropagation();
                           togglePlaylistLike({ id: pl.id, title: pl.title });
+                          showToast('Removed from Saved Playlists', pl.title, 'info');
                         }}
-                        style={{ cursor: 'pointer', color: 'var(--text-muted)' }}
                         title="Remove"
-                      ></i>
+                      >
+                        <i className="fas fa-trash"></i>
+                      </button>
                     </div>
                   </div>
                 );
@@ -310,15 +324,20 @@ export default function LibraryView() {
                     <div className="collection-card-subtitle">{count} Tracks</div>
                     <div className="collection-card-footer">
                       <span>{pl.description || 'Custom Playlist'}</span>
-                      <i
-                        className="fas fa-trash"
+                      <button
+                        type="button"
+                        className="card-delete-btn"
+                        aria-label="Delete playlist"
                         onClick={(e) => {
+                          e.preventDefault();
                           e.stopPropagation();
                           deletePlaylist(pl.id);
+                          showToast('Playlist deleted', pl.name, 'info');
                         }}
-                        style={{ cursor: 'pointer', color: 'var(--text-muted)' }}
                         title="Delete Playlist"
-                      ></i>
+                      >
+                        <i className="fas fa-trash"></i>
+                      </button>
                     </div>
                   </div>
                 );

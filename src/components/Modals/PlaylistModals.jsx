@@ -3,7 +3,7 @@ import { useUI } from '../../context/UIContext';
 import { useLibrary } from '../../context/LibraryContext';
 
 export function CreatePlaylistModal() {
-  const { activeModal, closeModal, showToast } = useUI();
+  const { activeModal, modalData, openModal, closeModal, showToast } = useUI();
   const { createPlaylist } = useLibrary();
 
   const [name, setName] = useState('');
@@ -11,6 +11,8 @@ export function CreatePlaylistModal() {
   const [loading, setLoading] = useState(false);
 
   if (activeModal !== 'createPl') return null;
+
+  const returnToTrack = modalData?.returnToTrack || null;
 
   const handleSubmit = async () => {
     if (!name.trim()) {
@@ -26,7 +28,11 @@ export function CreatePlaylistModal() {
       showToast('Playlist created!', name.trim(), 'success');
       setName('');
       setDesc('');
-      closeModal();
+      if (returnToTrack) {
+        openModal('addToPl', returnToTrack);
+      } else {
+        closeModal();
+      }
     } else {
       showToast('Failed to create playlist', '', 'error');
     }
@@ -141,7 +147,7 @@ export function AddToPlaylistModal() {
         <div className="modal-body" style={{ padding: '20px' }}>
           <button
             className="search-btn"
-            onClick={() => openModal('createPl')}
+            onClick={() => openModal('createPl', { returnToTrack: targetTrack })}
             style={{ width: '100%', borderRadius: '15px', marginBottom: '15px', padding: '12px' }}
           >
             <i className="fas fa-plus"></i> Create New Playlist

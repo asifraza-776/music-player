@@ -40,6 +40,7 @@ export default function MusicPlayer() {
   const [isDragging, setIsDragging] = useState(false);
   const [dragProgress, setDragProgress] = useState(0);
   const [imgError, setImgError] = useState(false);
+  const draggingRef = React.useRef(false);
 
   useEffect(() => {
     setImgError(false);
@@ -48,6 +49,12 @@ export default function MusicPlayer() {
   const liked = currentTrack?.track ? isTrackLiked(currentTrack.track, currentTrack.artist || '') : false;
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
   const displayProgress = isDragging ? dragProgress : progressPercent;
+
+  const commitSeek = (val) => {
+    draggingRef.current = false;
+    setIsDragging(false);
+    seek(val);
+  };
 
   const downloadUrl = currentTrack?.track
     ? `/api/saavn/download?title=${encodeURIComponent(currentTrack.track)}&artist=${encodeURIComponent(currentTrack.artist || '')}${currentTrack?.streamUrl ? `&url=${encodeURIComponent(currentTrack.streamUrl)}` : ''}`
@@ -97,14 +104,27 @@ export default function MusicPlayer() {
             style={{
               background: `linear-gradient(to right, var(--neon-cyan) 0%, var(--neon-cyan) ${displayProgress}%, rgba(255, 255, 255, 0.2) ${displayProgress}%, rgba(255, 255, 255, 0.2) 100%)`,
             }}
-            onMouseDown={() => setIsDragging(true)}
-            onTouchStart={() => setIsDragging(true)}
-            onChange={(e) => {
-              seek(parseFloat(e.target.value));
-              setIsDragging(false);
+            onMouseDown={() => {
+              draggingRef.current = true;
+              setIsDragging(true);
             }}
-            onInput={(e) => {
-              setDragProgress(parseFloat(e.target.value));
+            onTouchStart={() => {
+              draggingRef.current = true;
+              setIsDragging(true);
+            }}
+            onChange={(e) => {
+              const val = parseFloat(e.target.value);
+              setDragProgress(val);
+              if (!draggingRef.current) {
+                seek(val);
+              }
+            }}
+            onMouseUp={(e) => commitSeek(parseFloat(e.target.value))}
+            onTouchEnd={(e) => commitSeek(parseFloat(e.target.value))}
+            onBlur={() => {
+              if (draggingRef.current) {
+                commitSeek(dragProgress);
+              }
             }}
           />
           <span id="totalTime">{formatTime(duration)}</span>

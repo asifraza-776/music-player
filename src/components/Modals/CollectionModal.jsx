@@ -4,7 +4,7 @@ import { usePlayer } from '../../context/PlayerContext';
 import { useLibrary } from '../../context/LibraryContext';
 
 export default function CollectionModal() {
-  const { activeModal, modalData, closeModal, openModal } = useUI();
+  const { activeModal, modalData, closeModal, openModal, showToast } = useUI();
   const { playMusic, pauseMusic, resumeMusic, togglePlay, currentTrack, isPlaying } = usePlayer();
   const {
     isTrackLiked,
@@ -98,8 +98,9 @@ export default function CollectionModal() {
   const isMatch = (trackTitle, trackArtist) => {
     if (!currentTrack || !trackTitle) return false;
     const currentT = (currentTrack.track || '').toLowerCase().trim();
+    const sourceT = (currentTrack.sourceTitle || '').toLowerCase().trim();
     const itemT = (trackTitle || '').toLowerCase().trim();
-    if (currentT !== itemT) return false;
+    if (currentT !== itemT && sourceT !== itemT) return false;
     if (!trackArtist || !currentTrack.artist) return true;
     const a1 = (currentTrack.artist || '').toLowerCase().trim();
     const a2 = (trackArtist || '').toLowerCase().trim();
@@ -110,7 +111,10 @@ export default function CollectionModal() {
   const isCollectionPlaying = currentTrackInCollection && isPlaying;
 
   const handlePlayAll = (shuffle = false) => {
-    if (queue.length === 0) return;
+    if (queue.length === 0) {
+      showToast('No songs in this collection yet', 'Add songs first to play', 'info');
+      return;
+    }
     if (shuffle) {
       const randIdx = Math.floor(Math.random() * queue.length);
       playMusic(queue[randIdx].track, queue[randIdx].artist, queue[randIdx].image, queue, randIdx);
@@ -150,7 +154,7 @@ export default function CollectionModal() {
     if (collection.type === 'album') {
       toggleAlbumLike({ id: collection.id, title: collection.title, artist: collection.subtitle, image: collection.image });
     } else if (collection.type === 'playlist') {
-      togglePlaylistLike({ id: collection.id, title: collection.title, image: collection.image });
+      togglePlaylistLike({ id: collection.id, title: collection.title, image: collection.image, count: songs.length });
     }
   };
 

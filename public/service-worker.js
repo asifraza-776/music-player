@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v34-track-default-tab';
+const CACHE_NAME = 'melodysphere-v36-library-delete-fix';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

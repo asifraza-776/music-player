@@ -1864,6 +1864,36 @@ input[type="range"].custom-slider::-moz-range-thumb {
     color: var(--text-muted);
 }
 
+.card-delete-btn {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    z-index: 5;
+    font-size: 12px;
+    transition: all 0.2s ease;
+    padding: 0;
+}
+
+.card-delete-btn i {
+    pointer-events: none;
+}
+
+.card-delete-btn:hover {
+    color: var(--neon-pink);
+    background: rgba(255, 8, 68, 0.15);
+    border-color: rgba(255, 8, 68, 0.45);
+    transform: scale(1.08);
+}
+
 /* Collection Modal Detail View */
 .collection-modal-card {
     max-width: 800px;

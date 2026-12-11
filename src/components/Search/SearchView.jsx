@@ -776,7 +776,10 @@ export default function SearchView() {
                       const trackImg = track.image || resultsData.data.artist.image || '';
                       const query = `${track.name} ${artistName}`;
                       const liked = isTrackLiked(track.name, artistName);
-                      const isThis = currentTrack?.track?.toLowerCase() === track.name?.toLowerCase();
+                      const tLower = (track.name || '').toLowerCase().trim();
+                      const isThis =
+                        (currentTrack?.track || '').toLowerCase().trim() === tLower ||
+                        (currentTrack?.sourceTitle || '').toLowerCase().trim() === tLower;
                       const trackQueue = resultsData.data.top_tracks.map((t) => ({
                         track: t.name,
                         artist: t.artist || resultsData.data.artist.name,
@@ -935,7 +938,10 @@ export default function SearchView() {
                     image: t.image || '',
                     id: t.id || '',
                   }));
-                  const isThis = currentTrack?.track?.toLowerCase() === trackName?.toLowerCase();
+                  const tLower = (trackName || '').toLowerCase().trim();
+                  const isThis =
+                    (currentTrack?.track || '').toLowerCase().trim() === tLower ||
+                    (currentTrack?.sourceTitle || '').toLowerCase().trim() === tLower;
                   const handlePlayTrackResult = () => {
                     if (isThis) {
                       if (isPlaying) pauseMusic();

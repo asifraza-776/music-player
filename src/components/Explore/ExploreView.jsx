@@ -115,8 +115,17 @@ export default function ExploreView() {
     id: s.id || '',
   }));
 
+  const isTrackMatch = (title) => {
+    if (!currentTrack || !title) return false;
+    const t = title.toLowerCase().trim();
+    return (
+      (currentTrack.track || '').toLowerCase().trim() === t ||
+      (currentTrack.sourceTitle || '').toLowerCase().trim() === t
+    );
+  };
+
   const handlePlaySong = (song, queue, idx) => {
-    const isCurrent = currentTrack?.track?.toLowerCase() === (song.title || song.track)?.toLowerCase();
+    const isCurrent = isTrackMatch(song.title || song.track);
     if (isCurrent) {
       if (isPlaying) {
         pauseMusic();
@@ -138,7 +147,7 @@ export default function ExploreView() {
   };
 
   const renderSongItem = (song, idx, queue) => {
-    const isThis = currentTrack?.track?.toLowerCase() === song.title?.toLowerCase();
+    const isThis = isTrackMatch(song.title);
     const liked = isTrackLiked(song.title, song.artist);
     const songImg =
       song.image ||

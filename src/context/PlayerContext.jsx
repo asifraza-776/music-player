@@ -235,7 +235,7 @@ export function PlayerProvider({ children }) {
 
     const targetIdx = index >= 0 ? index : 0;
     const queueId = (queue && queue[targetIdx]?.id) ? queue[targetIdx].id : null;
-    const newMeta = { track, artist, image, id: queueId };
+    const newMeta = { track, sourceTitle: track, artist, image, id: queueId };
     setCurrentTrack(newMeta);
     computeAmbientGlow(image);
 
@@ -280,6 +280,7 @@ export function PlayerProvider({ children }) {
         if (!finalImg && searchData.image) finalImg = searchData.image;
         setCurrentTrack({
           track: searchData.title || track,
+          sourceTitle: track,
           artist: searchData.artist || artist,
           image: finalImg,
           id: songId,
@@ -306,6 +307,11 @@ export function PlayerProvider({ children }) {
           return;
         } catch (audioErr) {
           console.warn('JioSaavn HTML5 audio play failed, trying YouTube fallback:', audioErr.message);
+          if (audioRef.current) {
+            audioRef.current.pause();
+            audioRef.current.removeAttribute('src');
+            audioRef.current.load();
+          }
         }
       }
 
@@ -326,6 +332,7 @@ export function PlayerProvider({ children }) {
         setCurrentTrack((prev) => ({
           ...prev,
           track,
+          sourceTitle: track,
           artist,
           image: finalImg,
           streamUrl: null,

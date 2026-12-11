@@ -187,6 +187,15 @@ export function LibraryProvider({ children }) {
   }, []);
 
   const deletePlaylist = useCallback(async (playlistId) => {
+    setLibrary((prev) => {
+      const updated = {
+        ...prev,
+        customPlaylists: (prev.customPlaylists || []).filter((p) => p.id !== playlistId),
+      };
+      saveLocal(updated);
+      return updated;
+    });
+
     try {
       const res = await userApiFetch(`/api/playlists/${playlistId}`, { method: 'DELETE' });
       const data = await res.json();
