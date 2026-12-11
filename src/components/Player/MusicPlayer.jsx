@@ -133,7 +133,13 @@ export default function MusicPlayer() {
         {/* Single Line Controls Row */}
         <div className="player-main-row">
           <div className="now-playing">
-            <div className="now-playing-icon" id="nowPlayingIconWrap">
+            <div
+              className="now-playing-icon"
+              id="nowPlayingIconWrap"
+              onClick={() => currentTrack && openModal('nowPlaying')}
+              title="Tap to enlarge song artwork"
+              style={{ cursor: currentTrack ? 'pointer' : 'default' }}
+            >
               <img
                 id="playerThumbnail"
                 src={currentTrack?.image || ''}
@@ -153,7 +159,11 @@ export default function MusicPlayer() {
                 style={{ display: currentTrack?.image && !imgError ? 'none' : 'block' }}
               ></i>
             </div>
-            <div className="now-playing-info">
+            <div
+              className="now-playing-info"
+              onClick={() => currentTrack && openModal('nowPlaying')}
+              style={{ cursor: currentTrack ? 'pointer' : 'default' }}
+            >
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <div id="playerTitle" className="now-playing-title" title={currentTrack?.track || 'Song Title'}>
                   {currentTrack?.track || 'Song Title'}

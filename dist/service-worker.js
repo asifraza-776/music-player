@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v37-player-download-svg';
+const CACHE_NAME = 'melodysphere-v38-now-playing-zoom';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

@@ -11,6 +11,7 @@ import MusicPlayer from './components/Player/MusicPlayer';
 import CollectionModal from './components/Modals/CollectionModal';
 import LyricsModal from './components/Modals/LyricsModal';
 import SleepTimerModal from './components/Modals/SleepTimerModal';
+import NowPlayingModal from './components/Modals/NowPlayingModal';
 import { CreatePlaylistModal, AddToPlaylistModal } from './components/Modals/PlaylistModals';
 import ToastContainer from './components/ToastContainer';
 
@@ -44,6 +45,7 @@ function MainContent() {
       <CollectionModal />
       <LyricsModal />
       <SleepTimerModal />
+      <NowPlayingModal />
       <CreatePlaylistModal />
       <AddToPlaylistModal />
 
