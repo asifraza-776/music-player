@@ -49,7 +49,7 @@ async function blobTo16kPcmBase64(blob) {
 }
 
 export default function SearchView() {
-  const [activeTab, setActiveTab] = useState('artist'); // 'artist' | 'track' | 'album' | 'playlist'
+  const [activeTab, setActiveTab] = useState('track'); // 'track' | 'artist' | 'album' | 'playlist'
   const [artistQuery, setArtistQuery] = useState('');
   const [trackQuery, setTrackQuery] = useState('');
   const [trackArtistQuery, setTrackArtistQuery] = useState('');
@@ -532,16 +532,16 @@ export default function SearchView() {
         {/* Search Tabs */}
         <div className="search-tabs">
           <button
-            className={`tab-btn ${activeTab === 'artist' ? 'active' : ''}`}
-            onClick={() => switchTab('artist')}
-          >
-            <i className="fas fa-microphone"></i> Artist
-          </button>
-          <button
             className={`tab-btn ${activeTab === 'track' ? 'active' : ''}`}
             onClick={() => switchTab('track')}
           >
             <i className="fas fa-music"></i> Track
+          </button>
+          <button
+            className={`tab-btn ${activeTab === 'artist' ? 'active' : ''}`}
+            onClick={() => switchTab('artist')}
+          >
+            <i className="fas fa-microphone"></i> Artist
           </button>
           <button
             className={`tab-btn ${activeTab === 'album' ? 'active' : ''}`}

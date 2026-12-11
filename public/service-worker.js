@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v33-mic-shazam-fix';
+const CACHE_NAME = 'melodysphere-v34-track-default-tab';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
