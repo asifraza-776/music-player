@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v38-now-playing-zoom';
+const CACHE_NAME = 'melodysphere-v39-advanced-features';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

@@ -41,6 +41,7 @@ export default function MusicPlayer() {
   const [dragProgress, setDragProgress] = useState(0);
   const [imgError, setImgError] = useState(false);
   const draggingRef = React.useRef(false);
+  const touchSwipeRef = React.useRef(null);
 
   useEffect(() => {
     setImgError(false);
@@ -77,9 +78,37 @@ export default function MusicPlayer() {
     }
   };
 
+  const handlePlayerTouchStart = (e) => {
+    const tag = (e.target?.tagName || '').toLowerCase();
+    if (tag === 'input' || e.touches.length !== 1) {
+      touchSwipeRef.current = null;
+      return;
+    }
+    touchSwipeRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+    };
+  };
+
+  const handlePlayerTouchEnd = (e) => {
+    if (!touchSwipeRef.current || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - touchSwipeRef.current.x;
+    const dy = e.changedTouches[0].clientY - touchSwipeRef.current.y;
+    touchSwipeRef.current = null;
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      if (dx < 0) {
+        playNext(false);
+      } else {
+        playPrevious();
+      }
+    }
+  };
+
   return (
     <div
       id="playerContainer"
+      onTouchStart={handlePlayerTouchStart}
+      onTouchEnd={handlePlayerTouchEnd}
       style={{
         display: isPlayerVisible ? 'block' : 'none',
         boxShadow: isPlayerVisible
@@ -210,6 +239,14 @@ export default function MusicPlayer() {
 
           <div className="player-actions-cluster">
             <div className="player-left-tools">
+              <button
+                className="player-action-btn"
+                id="queueBtn"
+                onClick={() => openModal('queue')}
+                title="Play Queue"
+              >
+                <i className="fas fa-list-ol"></i>
+              </button>
               <a
                 id="downloadBtn"
                 href={downloadUrl}

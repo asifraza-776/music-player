@@ -59,14 +59,44 @@ export default function SearchView() {
   const [isLoading, setIsLoading] = useState(false);
   const [resultsData, setResultsData] = useState(null); // { type, data }
   const [bioCollapsed, setBioCollapsed] = useState(true);
+  const [recentSearches, setRecentSearches] = useState(() => {
+    try {
+      const raw = localStorage.getItem('melodysphere_recent_searches');
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      return [];
+    }
+  });
 
   // Voice Search states
   const [listeningTab, setListeningTab] = useState(null);
   const [recognizingTab, setRecognizingTab] = useState(null);
 
-  const { playMusic, currentTrack, isPlaying, pauseMusic, resumeMusic } = usePlayer();
+  const { playMusic, addToQueue, currentTrack, isPlaying, pauseMusic, resumeMusic } = usePlayer();
   const { isTrackLiked, toggleTrackLike } = useLibrary();
   const { openModal, showToast, pendingArtistSearch, setPendingArtistSearch } = useUI();
+
+  const saveRecentSearch = (term, type) => {
+    const clean = (term || '').trim();
+    if (!clean) return;
+    setRecentSearches((prev) => {
+      const filtered = (prev || []).filter(
+        (item) => !(item.term.toLowerCase() === clean.toLowerCase() && item.type === type)
+      );
+      const next = [{ term: clean, type }, ...filtered].slice(0, 8);
+      try {
+        localStorage.setItem('melodysphere_recent_searches', JSON.stringify(next));
+      } catch (e) {}
+      return next;
+    });
+  };
+
+  const clearRecentSearches = () => {
+    setRecentSearches([]);
+    try {
+      localStorage.removeItem('melodysphere_recent_searches');
+    } catch (e) {}
+  };
 
   const activeMicStreamRef = useRef(null);
   const activeRecorderRef = useRef(null);
@@ -106,10 +136,40 @@ export default function SearchView() {
     }
   }, [pendingArtistSearch]);
 
+  // Handle shareable URL ?q=...&type=...
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sharedQ = (params.get('q') || '').trim();
+    const sharedType = (params.get('type') || 'track').toLowerCase();
+    if (!sharedQ) return;
+
+    if (sharedType === 'artist') {
+      setActiveTab('artist');
+      setArtistQuery(sharedQ);
+      handleSearchArtist(sharedQ);
+    } else if (sharedType === 'album') {
+      setActiveTab('album');
+      setAlbumQuery(sharedQ);
+      handleSearchAlbum(sharedQ);
+    } else if (sharedType === 'playlist') {
+      setActiveTab('playlist');
+      setPlaylistQuery(sharedQ);
+      handleSearchPlaylist(sharedQ);
+    } else {
+      setActiveTab('track');
+      setTrackQuery(sharedQ);
+      handleSearchTrack(sharedQ);
+    }
+    try {
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}#search`);
+    } catch (e) {}
+  }, []);
+
   // Search Artist
   const handleSearchArtist = async (query = null) => {
     const q = (typeof query === 'string' ? query : artistQuery).trim() || 'Arijit Singh';
     if (!q) return;
+    saveRecentSearch(q, 'artist');
     setIsLoading(true);
     setResultsData(null);
     setBioCollapsed(true);
@@ -138,6 +198,7 @@ export default function SearchView() {
       showToast('Enter a track name', 'Please type a song name to search', 'warning');
       return;
     }
+    saveRecentSearch(track, 'track');
     setIsLoading(true);
     setResultsData(null);
 
@@ -166,6 +227,7 @@ export default function SearchView() {
       showToast('Enter an album name', 'Please type an album name to search', 'warning');
       return;
     }
+    saveRecentSearch(q, 'album');
     setIsLoading(true);
     setResultsData(null);
 
@@ -192,6 +254,7 @@ export default function SearchView() {
       showToast('Enter a playlist keyword', 'Please type a keyword to search playlists', 'warning');
       return;
     }
+    saveRecentSearch(q, 'playlist');
     setIsLoading(true);
     setResultsData(null);
 
@@ -573,6 +636,17 @@ export default function SearchView() {
                   onChange={(e) => setArtistQuery(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSearchArtist()}
                 />
+                {artistQuery && (
+                  <button
+                    type="button"
+                    className="search-clear-btn"
+                    onClick={() => setArtistQuery('')}
+                    title="Clear"
+                    aria-label="Clear search"
+                  >
+                    <i className="fas fa-times"></i>
+                  </button>
+                )}
                 <button
                   className={`mic-btn ${listeningTab === 'artist' ? 'listening' : ''}`}
                   onClick={() => startVoiceSearch('artist')}
@@ -604,6 +678,17 @@ export default function SearchView() {
                   onChange={(e) => setTrackQuery(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSearchTrack()}
                 />
+                {trackQuery && (
+                  <button
+                    type="button"
+                    className="search-clear-btn"
+                    onClick={() => setTrackQuery('')}
+                    title="Clear"
+                    aria-label="Clear search"
+                  >
+                    <i className="fas fa-times"></i>
+                  </button>
+                )}
                 <button
                   className={`mic-btn ${listeningTab === 'track' ? 'listening' : ''}`}
                   onClick={() => startVoiceSearch('track')}
@@ -646,6 +731,17 @@ export default function SearchView() {
                   onChange={(e) => setAlbumQuery(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSearchAlbum()}
                 />
+                {albumQuery && (
+                  <button
+                    type="button"
+                    className="search-clear-btn"
+                    onClick={() => setAlbumQuery('')}
+                    title="Clear"
+                    aria-label="Clear search"
+                  >
+                    <i className="fas fa-times"></i>
+                  </button>
+                )}
                 <button
                   className={`mic-btn ${listeningTab === 'album' ? 'listening' : ''}`}
                   onClick={() => startVoiceSearch('album')}
@@ -677,6 +773,17 @@ export default function SearchView() {
                   onChange={(e) => setPlaylistQuery(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSearchPlaylist()}
                 />
+                {playlistQuery && (
+                  <button
+                    type="button"
+                    className="search-clear-btn"
+                    onClick={() => setPlaylistQuery('')}
+                    title="Clear"
+                    aria-label="Clear search"
+                  >
+                    <i className="fas fa-times"></i>
+                  </button>
+                )}
                 <button
                   className={`mic-btn ${listeningTab === 'playlist' ? 'listening' : ''}`}
                   onClick={() => startVoiceSearch('playlist')}
@@ -691,6 +798,61 @@ export default function SearchView() {
             </div>
           </div>
         </div>
+
+        {/* Recent Search Chips */}
+        {recentSearches.length > 0 && (
+          <div className="recent-searches-bar">
+            <span className="recent-searches-label">
+              <i className="fas fa-clock"></i> Recent:
+            </span>
+            <div className="recent-searches-chips">
+              {recentSearches.map((item, i) => (
+                <button
+                  key={`${item.type}-${item.term}-${i}`}
+                  type="button"
+                  className="recent-search-chip"
+                  onClick={() => {
+                    setActiveTab(item.type);
+                    if (item.type === 'artist') {
+                      setArtistQuery(item.term);
+                      handleSearchArtist(item.term);
+                    } else if (item.type === 'album') {
+                      setAlbumQuery(item.term);
+                      handleSearchAlbum(item.term);
+                    } else if (item.type === 'playlist') {
+                      setPlaylistQuery(item.term);
+                      handleSearchPlaylist(item.term);
+                    } else {
+                      setTrackQuery(item.term);
+                      handleSearchTrack(item.term);
+                    }
+                  }}
+                >
+                  <i
+                    className={`fas ${
+                      item.type === 'artist'
+                        ? 'fa-microphone'
+                        : item.type === 'album'
+                        ? 'fa-compact-disc'
+                        : item.type === 'playlist'
+                        ? 'fa-list-ul'
+                        : 'fa-music'
+                    }`}
+                  ></i>
+                  <span>{item.term}</span>
+                </button>
+              ))}
+              <button
+                type="button"
+                className="recent-search-clear-chip"
+                onClick={clearRecentSearches}
+                title="Clear recent searches"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Loading */}
@@ -846,6 +1008,15 @@ export default function SearchView() {
                               }}
                               style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '15px' }}
                               title="Add to Playlist"
+                            ></i>
+                            <i
+                              className="fas fa-list-ol"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                addToQueue({ track: track.name, artist: artistName, image: trackImg, id: track.id || '' });
+                              }}
+                              style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '14px' }}
+                              title="Add to Queue"
                             ></i>
                             <a
                               href={`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`}
@@ -1007,6 +1178,15 @@ export default function SearchView() {
                           }}
                           style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '15px' }}
                           title="Add to Playlist"
+                        ></i>
+                        <i
+                          className="fas fa-list-ol"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addToQueue({ track: trackName, artist: artistName, image: trackImg, id: track.id || '' });
+                          }}
+                          style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '14px' }}
+                          title="Add to Queue"
                         ></i>
                         <a
                           href={`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`}

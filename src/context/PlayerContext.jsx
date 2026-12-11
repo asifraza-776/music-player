@@ -3,9 +3,40 @@ import { useUI } from './UIContext';
 
 const PlayerContext = createContext();
 
+const EQ_PRESETS = {
+  normal: { label: 'Normal', bass: 0, mid: 0, treble: 0 },
+  bass: { label: 'Bass Boost', bass: 7, mid: 0, treble: 1 },
+  vocal: { label: 'Vocal Clear', bass: -2, mid: 5, treble: 3 },
+  lofi: { label: 'Lo-Fi Warm', bass: 4, mid: 1, treble: -5 },
+  club: { label: 'Club / Party', bass: 6, mid: -1, treble: 5 },
+};
+
+function loadSavedHistory() {
+  try {
+    const raw = localStorage.getItem('melodysphere_recently_played');
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function loadSavedLastTrack() {
+  try {
+    const raw = localStorage.getItem('melodysphere_last_track');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.track ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+export { EQ_PRESETS };
+
 export function PlayerProvider({ children }) {
   const { showToast } = useUI();
-  const [currentTrack, setCurrentTrack] = useState(null); // { track, artist, image, id }
+  const initialLastTrack = useRef(loadSavedLastTrack());
+  const [currentTrack, setCurrentTrack] = useState(() => initialLastTrack.current); // { track, artist, image, id }
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -14,14 +45,22 @@ export function PlayerProvider({ children }) {
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState('off'); // 'off' | 'all' | 'one'
   const [isLoading, setIsLoading] = useState(false);
-  const [playlistQueue, setPlaylistQueue] = useState([]);
-  const [currentTrackIndex, setCurrentTrackIndex] = useState(-1);
-  const [isPlayerVisible, setIsPlayerVisible] = useState(false);
+  const [playlistQueue, setPlaylistQueue] = useState(() => (initialLastTrack.current ? [initialLastTrack.current] : []));
+  const [currentTrackIndex, setCurrentTrackIndex] = useState(() => (initialLastTrack.current ? 0 : -1));
+  const [isPlayerVisible, setIsPlayerVisible] = useState(() => !!initialLastTrack.current);
   const [playbackSource, setPlaybackSource] = useState(null); // 'jiosaavn' | 'youtube'
   const [ambientGlow, setAmbientGlow] = useState('rgba(0, 242, 254, 0.4)');
   const [sleepTimer, setSleepTimerState] = useState(null); // { mode: 'minutes', endTime } | { mode: 'end-of-song' }
+  const [recentlyPlayed, setRecentlyPlayed] = useState(loadSavedHistory);
+  const [eqPreset, setEqPresetState] = useState(() => localStorage.getItem('melodysphere_eq') || 'normal');
+  const [playbackRate, setPlaybackRateState] = useState(1);
 
   const audioRef = useRef(null);
+  const audioCtxRef = useRef(null);
+  const eqFiltersRef = useRef(null);
+  const eqSourceInitRef = useRef(false);
+  const eqPresetRef = useRef(eqPreset);
+  const playbackRateRef = useRef(1);
   const ytPlayerRef = useRef(null);
   const ytReadyRef = useRef(false);
   const isChangingSongRef = useRef(false);
@@ -69,6 +108,108 @@ export function PlayerProvider({ children }) {
   useEffect(() => {
     isMutedRef.current = isMuted;
   }, [isMuted]);
+  useEffect(() => {
+    eqPresetRef.current = eqPreset;
+    localStorage.setItem('melodysphere_eq', eqPreset);
+    if (eqFiltersRef.current) {
+      const cfg = EQ_PRESETS[eqPreset] || EQ_PRESETS.normal;
+      eqFiltersRef.current.bass.gain.value = cfg.bass;
+      eqFiltersRef.current.mid.gain.value = cfg.mid;
+      eqFiltersRef.current.treble.gain.value = cfg.treble;
+    }
+  }, [eqPreset]);
+  useEffect(() => {
+    playbackRateRef.current = playbackRate;
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackRate;
+    }
+    if (playbackSourceRef.current === 'youtube' && ytPlayerRef.current?.setPlaybackRate) {
+      try {
+        ytPlayerRef.current.setPlaybackRate(playbackRate);
+      } catch (e) {}
+    }
+  }, [playbackRate]);
+
+  // Initialize Web Audio API Equalizer lazily on HTML5 audio element
+  const ensureAudioEqualizer = useCallback(() => {
+    try {
+      if (!audioRef.current) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+
+      if (!eqSourceInitRef.current) {
+        const ctx = new AudioCtx();
+        const source = ctx.createMediaElementSource(audioRef.current);
+        const bass = ctx.createBiquadFilter();
+        bass.type = 'lowshelf';
+        bass.frequency.value = 120;
+
+        const mid = ctx.createBiquadFilter();
+        mid.type = 'peaking';
+        mid.frequency.value = 1000;
+        mid.Q.value = 1;
+
+        const treble = ctx.createBiquadFilter();
+        treble.type = 'highshelf';
+        treble.frequency.value = 8000;
+
+        const cfg = EQ_PRESETS[eqPresetRef.current] || EQ_PRESETS.normal;
+        bass.gain.value = cfg.bass;
+        mid.gain.value = cfg.mid;
+        treble.gain.value = cfg.treble;
+
+        source.connect(bass);
+        bass.connect(mid);
+        mid.connect(treble);
+        treble.connect(ctx.destination);
+
+        audioCtxRef.current = ctx;
+        eqFiltersRef.current = { bass, mid, treble };
+        eqSourceInitRef.current = true;
+      }
+
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+    } catch (e) {
+      console.warn('Web Audio EQ skipped:', e.message);
+    }
+  }, []);
+
+  const recordPlayHistory = useCallback((meta) => {
+    if (!meta || !meta.track) return;
+    const item = {
+      track: meta.track,
+      artist: meta.artist || '',
+      image: meta.image || '',
+      id: meta.id || '',
+    };
+    try {
+      localStorage.setItem('melodysphere_last_track', JSON.stringify(item));
+    } catch (e) {}
+
+    setRecentlyPlayed((prev) => {
+      const tLow = item.track.toLowerCase().trim();
+      const aLow = item.artist.toLowerCase().trim();
+      const filtered = (prev || []).filter((x) => {
+        const xt = (x.track || '').toLowerCase().trim();
+        const xa = (x.artist || '').toLowerCase().trim();
+        return !(xt === tLow && (!aLow || !xa || xa === aLow));
+      });
+      const updated = [item, ...filtered].slice(0, 15);
+      try {
+        localStorage.setItem('melodysphere_recently_played', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+  }, []);
+
+  const clearRecentlyPlayed = useCallback(() => {
+    setRecentlyPlayed([]);
+    try {
+      localStorage.removeItem('melodysphere_recently_played');
+    } catch (e) {}
+  }, []);
 
   // Keep body class synced with player visibility so modals and bottom-sheets adapt
   useEffect(() => {
@@ -238,6 +379,7 @@ export function PlayerProvider({ children }) {
     const newMeta = { track, sourceTitle: track, artist, image, id: queueId };
     setCurrentTrack(newMeta);
     computeAmbientGlow(image);
+    recordPlayHistory(newMeta);
 
     if (queue && queue.length > 0) {
       setPlaylistQueue(queue);
@@ -247,6 +389,9 @@ export function PlayerProvider({ children }) {
           .map((_, i) => i)
           .filter((i) => i !== targetIdx);
       }
+    } else {
+      setPlaylistQueue([newMeta]);
+      setCurrentTrackIndex(0);
     }
 
     // Stop existing audio sources cleanly
@@ -278,7 +423,7 @@ export function PlayerProvider({ children }) {
         songId = searchData.id || songId;
         hasLyrics = !!searchData.has_lyrics;
         if (!finalImg && searchData.image) finalImg = searchData.image;
-        setCurrentTrack({
+        const resolvedMeta = {
           track: searchData.title || track,
           sourceTitle: track,
           artist: searchData.artist || artist,
@@ -286,7 +431,9 @@ export function PlayerProvider({ children }) {
           id: songId,
           streamUrl: searchData.streamUrl,
           hasLyrics,
-        });
+        };
+        setCurrentTrack(resolvedMeta);
+        recordPlayHistory(resolvedMeta);
       }
 
       if (finalImg && finalImg !== image) {
@@ -296,7 +443,9 @@ export function PlayerProvider({ children }) {
       if (streamUrl && audioRef.current) {
         try {
           setPlaybackSource('jiosaavn');
+          ensureAudioEqualizer();
           audioRef.current.volume = isMutedRef.current ? 0 : volumeRef.current / 100;
+          audioRef.current.playbackRate = playbackRateRef.current || 1;
           audioRef.current.src = streamUrl;
           audioRef.current.currentTime = 0;
           await audioRef.current.play();
@@ -350,7 +499,7 @@ export function PlayerProvider({ children }) {
         isChangingSongRef.current = false;
       }
     }
-  }, [showToast]);
+  }, [showToast, ensureAudioEqualizer, recordPlayHistory]);
 
   const playTrackByIndex = useCallback(
     (index) => {
@@ -380,6 +529,7 @@ export function PlayerProvider({ children }) {
 
   const resumeMusic = useCallback(() => {
     if (audioRef.current && audioRef.current.src && audioRef.current.paused) {
+      ensureAudioEqualizer();
       audioRef.current.play().catch((err) => console.warn('Resume audio play failed:', err));
       setIsPlaying(true);
     } else if (playbackSourceRef.current === 'youtube' && ytPlayerRef.current && ytPlayerRef.current.playVideo) {
@@ -387,6 +537,15 @@ export function PlayerProvider({ children }) {
         ytPlayerRef.current.playVideo();
         setIsPlaying(true);
       } catch (e) {}
+    } else if (!isPlaying && currentTrackRef.current) {
+      const idx = currentTrackIndexRef.current;
+      const queue = playlistQueueRef.current;
+      if (queue.length > 0 && idx >= 0 && idx < queue.length) {
+        playTrackByIndex(idx);
+      } else {
+        const t = currentTrackRef.current;
+        playMusic(t.track, t.artist, t.image || '');
+      }
     } else if (!isPlaying && playlistQueueRef.current.length > 0) {
       const idx = currentTrackIndexRef.current >= 0 ? currentTrackIndexRef.current : 0;
       playTrackByIndex(idx);
@@ -394,7 +553,7 @@ export function PlayerProvider({ children }) {
     if ('mediaSession' in navigator) {
       navigator.mediaSession.playbackState = 'playing';
     }
-  }, [isPlaying, playTrackByIndex]);
+  }, [isPlaying, playTrackByIndex, playMusic, ensureAudioEqualizer]);
 
   const togglePlay = useCallback(() => {
     if (isPlaying) {
@@ -495,6 +654,9 @@ export function PlayerProvider({ children }) {
     setPlaybackSource(null);
     setCurrentTrack(null);
     setSleepTimerState(null);
+    try {
+      localStorage.removeItem('melodysphere_last_track');
+    } catch (e) {}
 
     if (audioRef.current) {
       audioRef.current.pause();
@@ -563,6 +725,124 @@ export function PlayerProvider({ children }) {
       }
     },
     [duration, playbackSource]
+  );
+
+  const seekToTime = useCallback(
+    (seconds) => {
+      const target = Math.max(0, Number(seconds) || 0);
+      if (playbackSource === 'jiosaavn' && audioRef.current) {
+        audioRef.current.currentTime = target;
+        setCurrentTime(target);
+      } else if (playbackSource === 'youtube' && ytPlayerRef.current) {
+        try {
+          ytPlayerRef.current.seekTo(target, true);
+          setCurrentTime(target);
+        } catch (e) {}
+      }
+    },
+    [playbackSource]
+  );
+
+  const addToQueue = useCallback(
+    (trackItem) => {
+      if (!trackItem || !trackItem.track) return;
+      const item = {
+        track: trackItem.track,
+        artist: trackItem.artist || '',
+        image: trackItem.image || '',
+        id: trackItem.id || '',
+      };
+      if (!currentTrackRef.current) {
+        playMusic(item.track, item.artist, item.image, [item], 0);
+        return;
+      }
+      setPlaylistQueue((prev) => [...prev, item]);
+      showToast?.('Added to Queue', item.track, 'success');
+    },
+    [playMusic, showToast]
+  );
+
+  const playNextInQueue = useCallback(
+    (trackItem) => {
+      if (!trackItem || !trackItem.track) return;
+      const item = {
+        track: trackItem.track,
+        artist: trackItem.artist || '',
+        image: trackItem.image || '',
+        id: trackItem.id || '',
+      };
+      if (!currentTrackRef.current) {
+        playMusic(item.track, item.artist, item.image, [item], 0);
+        return;
+      }
+      setPlaylistQueue((prev) => {
+        const insertAt = Math.max(0, currentTrackIndexRef.current + 1);
+        const next = [...prev];
+        next.splice(insertAt, 0, item);
+        return next;
+      });
+      showToast?.('Playing Next', item.track, 'success');
+    },
+    [playMusic, showToast]
+  );
+
+  const removeFromQueue = useCallback((indexToRemove) => {
+    setPlaylistQueue((prev) => prev.filter((_, i) => i !== indexToRemove));
+    setCurrentTrackIndex((prevIdx) => (indexToRemove < prevIdx ? prevIdx - 1 : prevIdx));
+  }, []);
+
+  const clearQueue = useCallback(() => {
+    const cur = currentTrackRef.current;
+    if (cur) {
+      setPlaylistQueue([cur]);
+      setCurrentTrackIndex(0);
+    } else {
+      setPlaylistQueue([]);
+      setCurrentTrackIndex(-1);
+    }
+    showToast?.('Queue cleared', '', 'info');
+  }, [showToast]);
+
+  const startRadio = useCallback(
+    async (seedTrack, seedArtist, seedImage = '', seedId = '') => {
+      const tName = seedTrack || currentTrackRef.current?.track;
+      const aName = seedArtist || currentTrackRef.current?.artist || '';
+      const img = seedImage || currentTrackRef.current?.image || '';
+      const id = seedId || currentTrackRef.current?.id || '';
+      if (!tName) return;
+
+      showToast?.('Starting Song Radio...', `Finding tracks similar to ${tName}`, 'info');
+      try {
+        const params = new URLSearchParams({
+          track: tName,
+          artist: aName,
+          id: id || '',
+        });
+        const res = await fetch(`/api/saavn/radio?${params.toString()}`);
+        const data = await res.json();
+        const radioTracks = data.success && Array.isArray(data.tracks) ? data.tracks : [];
+        if (radioTracks.length === 0) {
+          showToast?.('Radio unavailable', 'Could not find similar tracks right now', 'warning');
+          return;
+        }
+        const seedObj = { track: tName, artist: aName, image: img, id };
+        const isAlreadyPlayingSeed =
+          currentTrackRef.current &&
+          (currentTrackRef.current.track || '').toLowerCase().trim() === tName.toLowerCase().trim();
+
+        if (isAlreadyPlayingSeed) {
+          setPlaylistQueue([seedObj, ...radioTracks]);
+          setCurrentTrackIndex(0);
+          showToast?.('Radio Ready!', `Added ${radioTracks.length} similar songs to Up Next`, 'success');
+        } else {
+          const fullQueue = [seedObj, ...radioTracks];
+          playMusic(tName, aName, img, fullQueue, 0);
+        }
+      } catch (e) {
+        showToast?.('Radio Error', 'Failed to start song radio', 'error');
+      }
+    },
+    [playMusic, showToast]
   );
 
   const changeVolume = useCallback((val) => {
@@ -710,6 +990,12 @@ export function PlayerProvider({ children }) {
         playbackSource,
         ambientGlow,
         sleepTimer,
+        recentlyPlayed,
+        clearRecentlyPlayed,
+        eqPreset,
+        setEqPreset: setEqPresetState,
+        playbackRate,
+        setPlaybackRate: setPlaybackRateState,
         startSleepTimer,
         cancelSleepTimer,
         playMusic,
@@ -720,6 +1006,12 @@ export function PlayerProvider({ children }) {
         playNext,
         playPrevious,
         seek,
+        seekToTime,
+        addToQueue,
+        playNextInQueue,
+        removeFromQueue,
+        clearQueue,
+        startRadio,
         changeVolume,
         toggleMute,
         toggleShuffle,

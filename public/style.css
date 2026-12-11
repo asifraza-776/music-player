@@ -3047,6 +3047,7 @@ input[type="range"].custom-slider::-moz-range-thumb {
         display: flex !important;
         align-items: center !important;
         justify-content: flex-start !important;
+        gap: 6px !important;
         flex: 0 0 60px !important;
         width: 60px !important;
         z-index: 10 !important;
@@ -3385,6 +3386,7 @@ input[type="range"].custom-slider::-moz-range-thumb {
     .player-left-tools {
         flex: 0 0 52px !important;
         width: 52px !important;
+        gap: 4px !important;
     }
 
     .player-right {
@@ -3957,6 +3959,7 @@ body.player-active .toast-container {
 .now-playing-art-wrap {
     width: 240px;
     height: 240px;
+    flex-shrink: 0;
     border-radius: 20px;
     overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -4059,8 +4062,10 @@ body.player-active .toast-container {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 10px;
     padding-top: 4px;
+    width: 100%;
 }
 
 @media (max-width: 768px) {
@@ -4069,13 +4074,392 @@ body.player-active .toast-container {
         max-width: 100% !important;
     }
 
+    .now-playing-modal-body {
+        padding: 14px 16px 20px !important;
+        gap: 12px;
+    }
+
     .now-playing-art-wrap {
-        width: 210px;
-        height: 210px;
+        width: 165px;
+        height: 165px;
     }
 
     .now-playing-modal-controls {
         gap: 20px;
+    }
+
+    body.player-active .modal-overlay {
+        padding-bottom: 154px !important;
+    }
+
+    body.player-active .modal-card {
+        max-height: calc(100vh - 164px) !important;
+    }
+
+    body.player-active .modal-body {
+        max-height: calc(100vh - 220px) !important;
+    }
+}
+
+/* ==========================================
+   🎧 ADVANCED FEATURES: QUEUE, SYNC LYRICS, EQ, HISTORY, SEARCH UX
+   ========================================== */
+.search-clear-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border: none;
+    color: var(--text-muted);
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+}
+
+.search-clear-btn:hover {
+    background: rgba(255, 8, 68, 0.25);
+    color: #fff;
+}
+
+.recent-searches-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: 700px;
+    margin: 14px auto 0;
+}
+
+.recent-searches-label {
+    font-size: 12px;
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.recent-searches-chips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+}
+
+.recent-search-chip {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.88);
+    padding: 5px 11px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-family: 'Poppins', sans-serif;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.recent-search-chip i {
+    color: var(--neon-cyan);
+    font-size: 11px;
+}
+
+.recent-search-chip:hover {
+    background: rgba(0, 242, 254, 0.14);
+    border-color: rgba(0, 242, 254, 0.45);
+    color: #fff;
+}
+
+.recent-search-clear-chip {
+    background: transparent;
+    border: 1px dashed rgba(255, 8, 68, 0.35);
+    color: #ff6b8b;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    cursor: pointer;
+    font-family: 'Poppins', sans-serif;
+}
+
+.recent-played-strip {
+    display: flex;
+    gap: 14px;
+    overflow-x: auto;
+    padding: 4px 2px 10px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.recent-played-strip::-webkit-scrollbar {
+    display: none;
+}
+
+.recent-played-card {
+    flex: 0 0 124px;
+    width: 124px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+    padding: 10px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+}
+
+.recent-played-card:hover,
+.recent-played-card.active {
+    background: rgba(0, 242, 254, 0.08);
+    border-color: rgba(0, 242, 254, 0.45);
+    transform: translateY(-3px);
+}
+
+.recent-played-img-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 8px;
+    background: rgba(0, 0, 0, 0.35);
+}
+
+.recent-played-img-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.recent-played-play-badge {
+    position: absolute;
+    bottom: 6px;
+    right: 6px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--neon-gradient);
+    color: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    box-shadow: 0 2px 10px rgba(0, 242, 254, 0.5);
+}
+
+.recent-played-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.recent-played-artist {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 2px;
+}
+
+.queue-modal-card {
+    max-width: 540px !important;
+}
+
+.queue-modal-body {
+    max-height: 70vh;
+    overflow-y: auto;
+    padding: 16px 20px 24px !important;
+}
+
+.queue-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+}
+
+.queue-mini-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--neon-cyan);
+    padding: 4px 10px;
+    border-radius: 16px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.2s ease;
+    font-family: 'Poppins', sans-serif;
+}
+
+.queue-mini-btn.active,
+.queue-mini-btn:hover {
+    background: rgba(0, 242, 254, 0.16);
+    border-color: var(--neon-cyan);
+}
+
+.queue-mini-btn.danger {
+    color: #ff6b8b;
+    border-color: rgba(255, 8, 68, 0.3);
+}
+
+.queue-mini-btn.danger:hover {
+    background: rgba(255, 8, 68, 0.18);
+    border-color: var(--neon-pink);
+}
+
+.queue-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.queue-pos {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+    width: 18px;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.queue-empty {
+    text-align: center;
+    padding: 26px 16px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.lyrics-live-badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    padding: 3px 8px;
+    border-radius: 12px;
+    background: rgba(0, 242, 254, 0.16);
+    border: 1px solid rgba(0, 242, 254, 0.45);
+    color: var(--neon-cyan);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.synced-lyrics-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 6px;
+    text-align: center;
+}
+
+.synced-lyric-line {
+    font-size: 16px;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.55);
+    padding: 6px 10px;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+}
+
+.synced-lyric-line:hover {
+    color: rgba(255, 255, 255, 0.85);
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.synced-lyric-line.past {
+    color: rgba(255, 255, 255, 0.35);
+}
+
+.synced-lyric-line.active {
+    color: #fff;
+    font-size: 19px;
+    font-weight: 700;
+    background: rgba(0, 242, 254, 0.12);
+    text-shadow: 0 0 18px rgba(0, 242, 254, 0.65);
+    transform: scale(1.03);
+}
+
+.audio-eq-panel {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.audio-eq-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.audio-eq-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.audio-eq-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.audio-eq-chip {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.85);
+    padding: 5px 10px;
+    border-radius: 14px;
+    font-size: 11.5px;
+    font-family: 'Poppins', sans-serif;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.audio-eq-chip.active {
+    background: var(--neon-gradient);
+    border-color: transparent;
+    color: #000;
+    font-weight: 700;
+}
+
+@media (max-width: 768px) {
+    .recent-played-card {
+        flex: 0 0 106px;
+        width: 106px;
+        padding: 8px;
+    }
+
+    .synced-lyric-line {
+        font-size: 14.5px;
+    }
+
+    .synced-lyric-line.active {
+        font-size: 17px;
     }
 }
 

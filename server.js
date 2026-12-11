@@ -798,7 +798,7 @@ app.get("/api/saavn/search", async (req, res) => {
   }
 });
 
-// Multi-Source Lyrics Route (JioSaavn + LRCLIB + Lyrics.ovh)
+// Multi-Source Lyrics Route (JioSaavn + LRCLIB Synced/Plain + Lyrics.ovh)
 app.get(["/api/saavn/lyrics", "/api/lyrics"], async (req, res) => {
   try {
     let songId = req.query.id;
@@ -810,9 +810,7 @@ app.get(["/api/saavn/lyrics", "/api/lyrics"], async (req, res) => {
       try {
         const q = `${track} ${artist}`.trim();
         const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=2&q=${encodeURIComponent(q)}`;
-        const sRes = await fetch(searchUrl, {
-          headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }
-        });
+        const sRes = await fetch(searchUrl, { headers: SAAVN_HEADERS });
         const sData = await sRes.json();
         if (sData?.results?.[0]?.id) {
           songId = sData.results[0].id;
@@ -822,50 +820,72 @@ app.get(["/api/saavn/lyrics", "/api/lyrics"], async (req, res) => {
       }
     }
 
-    // Source 1: JioSaavn Official Lyrics (if songId provided or resolved)
-    if (songId) {
+    const fetchSaavnLyrics = async () => {
+      if (!songId) return null;
       try {
         const lyricsUrl = `https://www.jiosaavn.com/api.php?__call=lyrics.getLyrics&_format=json&lyrics_id=${encodeURIComponent(songId)}&ctx=web6dot0&api_version=4`;
-        const response = await fetch(lyricsUrl, {
-          headers: {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-          }
-        });
+        const response = await fetch(lyricsUrl, { headers: SAAVN_HEADERS });
         const data = await response.json();
         if (data && data.lyrics && data.lyrics.trim().length > 10) {
-          return res.json({ success: true, source: 'JioSaavn', lyrics: data.lyrics, snippet: data.snippet });
+          return { source: 'JioSaavn', lyrics: data.lyrics, snippet: data.snippet || "" };
         }
       } catch (err) {
         console.log("JioSaavn lyrics fetch error:", err.message);
       }
-    }
+      return null;
+    };
 
-    // Source 2: LRCLIB (Global, Bollywood, English lyrics database)
-    if (track) {
+    const fetchLrclibLyrics = async () => {
+      if (!track) return null;
       try {
         const cleanTrack = track.replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim();
         const cleanArtist = artist.split(",")[0].split("&")[0].split("feat")[0].replace(/\(.*?\)/g, "").trim();
-        
         let lrcUrl = `https://lrclib.net/api/get?track_name=${encodeURIComponent(cleanTrack)}`;
         if (cleanArtist) lrcUrl += `&artist_name=${encodeURIComponent(cleanArtist)}`;
 
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 3000);
         const lrcRes = await fetch(lrcUrl, {
+          signal: controller.signal,
           headers: { "User-Agent": "MelodySphere/1.0" }
         });
-        
+        clearTimeout(timeout);
+
         if (lrcRes.ok) {
           const lrcData = await lrcRes.json();
-          let lyrics = lrcData.plainLyrics;
-          if (!lyrics && lrcData.syncedLyrics) {
-            lyrics = lrcData.syncedLyrics.replace(/\[\d+:\d+\.\d+\]\s*/g, '');
+          const syncedLyrics = lrcData.syncedLyrics && lrcData.syncedLyrics.trim().length > 10 ? lrcData.syncedLyrics.trim() : null;
+          let plain = lrcData.plainLyrics;
+          if (!plain && syncedLyrics) {
+            plain = syncedLyrics.replace(/\[\d+:\d+\.\d+\]\s*/g, '');
           }
-          if (lyrics && lyrics.trim().length > 10) {
-            return res.json({ success: true, source: 'LRCLIB', lyrics: lyrics.replace(/\n/g, '<br>') });
+          if (plain && plain.trim().length > 10) {
+            return { source: 'LRCLIB', lyrics: plain.replace(/\n/g, '<br>'), syncedLyrics };
           }
         }
       } catch (err) {
         console.log("LRCLIB lyrics fetch error:", err.message);
       }
+      return null;
+    };
+
+    const [saavnResult, lrcResult] = await Promise.all([fetchSaavnLyrics(), fetchLrclibLyrics()]);
+
+    if (lrcResult && lrcResult.syncedLyrics) {
+      return res.json({
+        success: true,
+        source: lrcResult.source,
+        lyrics: saavnResult ? saavnResult.lyrics : lrcResult.lyrics,
+        syncedLyrics: lrcResult.syncedLyrics,
+        snippet: saavnResult?.snippet || ""
+      });
+    }
+
+    if (saavnResult) {
+      return res.json({ success: true, ...saavnResult, syncedLyrics: null });
+    }
+
+    if (lrcResult) {
+      return res.json({ success: true, ...lrcResult });
     }
 
     // Source 3: Lyrics.ovh Fallback
@@ -878,7 +898,7 @@ app.get(["/api/saavn/lyrics", "/api/lyrics"], async (req, res) => {
         if (ovhRes.ok) {
           const ovhData = await ovhRes.json();
           if (ovhData && ovhData.lyrics && ovhData.lyrics.trim().length > 10) {
-            return res.json({ success: true, source: 'Lyrics.ovh', lyrics: ovhData.lyrics.replace(/\n/g, '<br>') });
+            return res.json({ success: true, source: 'Lyrics.ovh', lyrics: ovhData.lyrics.replace(/\n/g, '<br>'), syncedLyrics: null });
           }
         }
       } catch (err) {}
@@ -886,6 +906,86 @@ app.get(["/api/saavn/lyrics", "/api/lyrics"], async (req, res) => {
 
     res.status(404).json({ success: false, error: "Lyrics not available for this song" });
   } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Song Radio / Similar Tracks Route
+app.get("/api/saavn/radio", async (req, res) => {
+  try {
+    const songId = (req.query.id || "").trim();
+    const track = (req.query.track || req.query.title || "").trim();
+    const artist = (req.query.artist || "").trim();
+    if (!songId && !track && !artist) {
+      return res.status(400).json({ success: false, error: "Track or artist required" });
+    }
+
+    let candidates = [];
+
+    // 1. Try JioSaavn official song recommendations if we have a songId
+    if (songId) {
+      try {
+        const recoUrl = `https://www.jiosaavn.com/api.php?__call=reco.getreco&pid=${encodeURIComponent(songId)}&language=hindi&_format=json&_marker=0&api_version=4&ctx=web6dot0`;
+        const rRes = await fetch(recoUrl, { headers: SAAVN_HEADERS });
+        const rData = await rRes.json();
+        if (Array.isArray(rData)) {
+          candidates = candidates.concat(rData);
+        }
+      } catch (e) {}
+    }
+
+    // 2. Also fetch artist's top tracks / related tracks on JioSaavn to ensure rich 15-song radio mix
+    const primaryArtist = artist.split(",")[0].split("&")[0].trim();
+    const searchQuery = primaryArtist || track;
+    if (candidates.length < 10 && searchQuery) {
+      try {
+        const qUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=30&q=${encodeURIComponent(searchQuery)}`;
+        const sRes = await fetch(qUrl, { headers: SAAVN_HEADERS });
+        const sData = await sRes.json();
+        if (Array.isArray(sData?.results)) {
+          candidates = candidates.concat(sData.results);
+        }
+        if (candidates.length <= 20) {
+          const qUrl2 = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=2&n=20&q=${encodeURIComponent(searchQuery)}`;
+          const sRes2 = await fetch(qUrl2, { headers: SAAVN_HEADERS });
+          const sData2 = await sRes2.json();
+          if (Array.isArray(sData2?.results)) {
+            candidates = candidates.concat(sData2.results);
+          }
+        }
+      } catch (e) {}
+    }
+
+    const seen = new Set();
+    const seedLower = track.replace(/\(.*?\)/g, "").trim().toLowerCase();
+    const tracks = [];
+
+    for (const s of candidates) {
+      const tTitle = decodeHtml(s.title || s.song || "").trim();
+      const tArtist = decodeHtml(
+        s.more_info?.artistMap?.primary_artists?.map((a) => a.name).filter(Boolean).join(", ") ||
+        s.singers ||
+        s.primary_artists ||
+        s.music ||
+        primaryArtist ||
+        "Unknown Artist"
+      ).trim();
+      const key = tTitle.replace(/\(.*?\)/g, "").trim().toLowerCase();
+      if (!tTitle || !key || key === seedLower || seen.has(key)) continue;
+      seen.add(key);
+      tracks.push({
+        id: s.id || "",
+        track: tTitle,
+        artist: tArtist,
+        image: toHdImage(s.image) || "",
+        duration: s.more_info?.duration || s.duration || ""
+      });
+      if (tracks.length >= 15) break;
+    }
+
+    res.json({ success: true, tracks });
+  } catch (err) {
+    console.error("Radio route error:", err.message);
     res.status(500).json({ success: false, error: err.message });
   }
 });

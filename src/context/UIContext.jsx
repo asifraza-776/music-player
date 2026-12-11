@@ -4,6 +4,8 @@ const UIContext = createContext();
 
 export function UIProvider({ children }) {
   const [currentView, setCurrentView] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('q')) return 'search';
     const hash = window.location.hash.replace('#', '');
     if (['explore', 'search', 'charts', 'library'].includes(hash)) {
       return hash;

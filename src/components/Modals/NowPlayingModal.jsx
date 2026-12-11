@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useUI } from '../../context/UIContext';
-import { usePlayer } from '../../context/PlayerContext';
+import { usePlayer, EQ_PRESETS } from '../../context/PlayerContext';
 import { useLibrary } from '../../context/LibraryContext';
 
 function formatTime(seconds) {
@@ -21,18 +21,25 @@ export default function NowPlayingModal() {
     repeatMode,
     ambientGlow,
     sleepTimer,
+    eqPreset,
+    setEqPreset,
+    playbackRate,
+    setPlaybackRate,
+    playbackSource,
     togglePlay,
     playNext,
     playPrevious,
     seek,
     toggleShuffle,
     toggleRepeat,
+    startRadio,
   } = usePlayer();
   const { isTrackLiked, toggleTrackLike } = useLibrary();
 
   const [imgError, setImgError] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [dragProgress, setDragProgress] = useState(0);
+  const [showAudioPanel, setShowAudioPanel] = useState(false);
   const draggingRef = useRef(false);
 
   useEffect(() => {
@@ -53,6 +60,27 @@ export default function NowPlayingModal() {
 
   const downloadUrl = `/api/saavn/download?title=${encodeURIComponent(currentTrack.track)}&artist=${encodeURIComponent(currentTrack.artist || '')}${currentTrack?.streamUrl ? `&url=${encodeURIComponent(currentTrack.streamUrl)}` : ''}`;
 
+  const handleShare = async () => {
+    const shareUrl = `${window.location.origin}/?q=${encodeURIComponent(currentTrack.track)}&type=track#search`;
+    const shareText = `Listen to "${currentTrack.track}" by ${currentTrack.artist || 'Unknown Artist'} on MelodySphere`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: currentTrack.track, text: shareText, url: shareUrl });
+        return;
+      }
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(`${shareText} - ${shareUrl}`);
+        showToast?.('Link copied!', 'Share this song with friends', 'success');
+        return;
+      }
+    } catch (e) {
+      if (e?.name === 'AbortError') return;
+    }
+    showToast?.('Share Ready', shareUrl, 'info');
+  };
+
+  const speeds = [0.75, 1, 1.25, 1.5];
+
   return (
     <div
       id="nowPlayingModal"
@@ -68,7 +96,17 @@ export default function NowPlayingModal() {
             <i className="fas fa-compact-disc fa-spin" style={{ color: 'var(--neon-cyan)', animationDuration: isPlaying ? '4s' : '0s' }}></i>
             <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#fff' }}>Now Playing</h3>
           </div>
-          <i className="fas fa-times close-modal" onClick={closeModal} title="Close"></i>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <button
+              type="button"
+              className={`queue-mini-btn ${showAudioPanel ? 'active' : ''}`}
+              onClick={() => setShowAudioPanel((p) => !p)}
+              title="Equalizer & Speed"
+            >
+              <i className="fas fa-sliders-h"></i> EQ
+            </button>
+            <i className="fas fa-times close-modal" onClick={closeModal} title="Close"></i>
+          </div>
         </div>
 
         <div className="modal-body now-playing-modal-body">
@@ -106,6 +144,48 @@ export default function NowPlayingModal() {
             </div>
             <div className="now-playing-modal-artist">{currentTrack.artist || 'Unknown Artist'}</div>
           </div>
+
+          {showAudioPanel && (
+            <div className="audio-eq-panel">
+              <div className="audio-eq-row">
+                <span className="audio-eq-label">
+                  <i className="fas fa-sliders-h"></i> Equalizer {playbackSource === 'youtube' ? '(Stream Only)' : ''}
+                </span>
+                <div className="audio-eq-chips">
+                  {Object.entries(EQ_PRESETS).map(([key, preset]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`audio-eq-chip ${eqPreset === key ? 'active' : ''}`}
+                      onClick={() => {
+                        setEqPreset(key);
+                        showToast?.(`EQ: ${preset.label}`, '', 'info');
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="audio-eq-row">
+                <span className="audio-eq-label">
+                  <i className="fas fa-tachometer-alt"></i> Speed
+                </span>
+                <div className="audio-eq-chips">
+                  {speeds.map((spd) => (
+                    <button
+                      key={spd}
+                      type="button"
+                      className={`audio-eq-chip ${playbackRate === spd ? 'active' : ''}`}
+                      onClick={() => setPlaybackRate(spd)}
+                    >
+                      {spd}x
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Progress Bar */}
           <div className="now-playing-modal-progress">
@@ -201,7 +281,7 @@ export default function NowPlayingModal() {
               type="button"
               className="player-action-btn"
               onClick={() => toggleTrackLike(currentTrack.track, currentTrack.artist, currentTrack.image)}
-              style={{ color: liked ? 'var(--neon-pink)' : undefined, width: '38px', height: '38px', fontSize: '15px' }}
+              style={{ color: liked ? 'var(--neon-pink)' : undefined, width: '36px', height: '36px', fontSize: '14px' }}
               title={liked ? 'Unlike Song' : 'Like Song'}
             >
               <i className={liked ? 'fas fa-heart' : 'far fa-heart'}></i>
@@ -210,16 +290,34 @@ export default function NowPlayingModal() {
               type="button"
               className="player-action-btn"
               onClick={() => openModal('addToPl', currentTrack)}
-              style={{ width: '38px', height: '38px', fontSize: '14px' }}
+              style={{ width: '36px', height: '36px', fontSize: '13px' }}
               title="Add to Playlist"
             >
               <i className="fas fa-plus"></i>
             </button>
             <button
               type="button"
+              className="player-action-btn"
+              onClick={() => openModal('queue')}
+              style={{ width: '36px', height: '36px', fontSize: '13px' }}
+              title="Play Queue"
+            >
+              <i className="fas fa-list-ol"></i>
+            </button>
+            <button
+              type="button"
+              className="player-action-btn"
+              onClick={() => startRadio(currentTrack.track, currentTrack.artist, currentTrack.image, currentTrack.id)}
+              style={{ width: '36px', height: '36px', fontSize: '13px' }}
+              title="Start Song Radio"
+            >
+              <i className="fas fa-broadcast-tower"></i>
+            </button>
+            <button
+              type="button"
               className="player-action-btn lyrics-glow-btn"
               onClick={() => openModal('lyrics', currentTrack)}
-              style={{ width: '38px', height: '38px', fontSize: '14px' }}
+              style={{ width: '36px', height: '36px', fontSize: '13px' }}
               title="View Lyrics"
             >
               <i className="fas fa-quote-right"></i>
@@ -228,21 +326,30 @@ export default function NowPlayingModal() {
               type="button"
               className={`player-action-btn sleep-glow-btn ${sleepTimer ? 'active' : ''}`}
               onClick={() => openModal('sleep')}
-              style={{ width: '38px', height: '38px', fontSize: '14px' }}
+              style={{ width: '36px', height: '36px', fontSize: '13px' }}
               title="Sleep Timer"
             >
               <i className="fas fa-moon"></i>
               {sleepTimer && <span className="sleep-active-dot" style={{ display: 'block' }}></span>}
             </button>
+            <button
+              type="button"
+              className="player-action-btn"
+              onClick={handleShare}
+              style={{ width: '36px', height: '36px', fontSize: '13px' }}
+              title="Share Song"
+            >
+              <i className="fas fa-share-alt"></i>
+            </button>
             <a
               href={downloadUrl}
               download={`${currentTrack.track}.mp3`}
               className="player-action-btn download-glow-btn"
-              style={{ width: '38px', height: '38px', fontSize: '14px' }}
+              style={{ width: '36px', height: '36px', fontSize: '13px' }}
               title="Download Song (.mp3)"
               onClick={() => showToast?.('Downloading song...', currentTrack.track, 'info')}
             >
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" color="currentColor" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" color="currentColor" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M2.99969 17.0002C2.99969 17.9302 2.99969 18.3952 3.10192 18.7767C3.37932 19.8119 4.18796 20.6206 5.22324 20.898C5.60474 21.0002 6.06972 21.0002 6.99969 21.0002L16.9997 21.0002C17.9297 21.0002 18.3947 21.0002 18.7762 20.898C19.8114 20.6206 20.6201 19.8119 20.8975 18.7767C20.9997 18.3952 20.9997 17.9302 20.9997 17.0002" />
                 <path d="M16.4998 11.5002C16.4998 11.5002 13.1856 16.0002 11.9997 16.0002C10.8139 16.0002 7.49976 11.5002 7.49976 11.5002M11.9997 15.0002V3.00016" />
               </svg>

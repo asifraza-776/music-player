@@ -17,7 +17,16 @@ export default function ExploreView() {
   const [isLoading, setIsLoading] = useState(true);
 
   const { openModal } = useUI();
-  const { playMusic, currentTrack, isPlaying, pauseMusic, resumeMusic } = usePlayer();
+  const {
+    playMusic,
+    addToQueue,
+    currentTrack,
+    isPlaying,
+    pauseMusic,
+    resumeMusic,
+    recentlyPlayed,
+    clearRecentlyPlayed,
+  } = usePlayer();
   const { isTrackLiked, toggleTrackLike } = useLibrary();
 
   const categories = [
@@ -225,6 +234,15 @@ export default function ExploreView() {
             style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '15px' }}
             title="Add to Playlist"
           ></i>
+          <i
+            className="fas fa-list-ol"
+            onClick={(e) => {
+              e.stopPropagation();
+              addToQueue({ track: song.title, artist: song.artist, image: songImg, id: song.id || '' });
+            }}
+            style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '14px' }}
+            title="Add to Queue"
+          ></i>
           <div
             className="track-play"
             onClick={() => handlePlaySong(song, queue, idx)}
@@ -259,6 +277,64 @@ export default function ExploreView() {
         </div>
       ) : (
         <>
+          {/* 0. Recently Played / Jump Back In */}
+          {activeCategory === 'All' && recentlyPlayed && recentlyPlayed.length > 0 && (
+            <div className="music-section" id="exploreRecentPlayedSection" style={{ marginBottom: '26px' }}>
+              <div className="section-header">
+                <div className="section-title">
+                  <i className="fas fa-history" style={{ color: 'var(--neon-cyan)' }}></i> Recently Played
+                </div>
+                <button
+                  type="button"
+                  className="queue-mini-btn"
+                  onClick={clearRecentlyPlayed}
+                  title="Clear history"
+                >
+                  <i className="fas fa-times"></i> Clear
+                </button>
+              </div>
+              <div className="recent-played-strip">
+                {recentlyPlayed.map((item, idx) => {
+                  const isThis = isTrackMatch(item.track);
+                  const img =
+                    item.image ||
+                    'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
+                  return (
+                    <div
+                      key={`${item.track}-${idx}`}
+                      className={`recent-played-card ${isThis ? 'active' : ''}`}
+                      onClick={() => {
+                        if (isThis) {
+                          if (isPlaying) pauseMusic();
+                          else resumeMusic();
+                        } else {
+                          playMusic(item.track, item.artist, img, recentlyPlayed, idx);
+                        }
+                      }}
+                    >
+                      <div className="recent-played-img-wrap">
+                        <img
+                          src={img}
+                          alt={item.track}
+                          onError={(e) => {
+                            e.target.onerror = null;
+                            e.target.src =
+                              'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
+                          }}
+                        />
+                        <div className="recent-played-play-badge">
+                          <i className={`fas ${isThis && isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
+                        </div>
+                      </div>
+                      <div className="recent-played-title">{item.track}</div>
+                      <div className="recent-played-artist">{item.artist || 'Unknown'}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* 1. Popular Songs Section */}
           <div className="music-section" id="explorePopularSection">
             <div className="section-header">
