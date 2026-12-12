@@ -634,8 +634,12 @@ export function PlayerProvider({ children }) {
         }
       }
 
-      // 1. Try JioSaavn direct high quality stream
-      const searchRes = await fetch(`/api/saavn/search?q=${encodeURIComponent(track + ' ' + artist)}`);
+      // 1. Try JioSaavn direct high quality stream (pass exact track ID if available)
+      const cleanArtistForQuery = artist && !/unknown artist/i.test(artist) ? artist : '';
+      const saavnQuery = `${track} ${cleanArtistForQuery}`.trim();
+      const searchRes = await fetch(
+        `/api/saavn/search?q=${encodeURIComponent(saavnQuery)}${queueId ? `&id=${encodeURIComponent(queueId)}` : ''}`
+      );
       if (playRequestIdRef.current !== reqId) return;
       const searchData = await searchRes.json();
       if (playRequestIdRef.current !== reqId) return;

@@ -518,65 +518,177 @@ app.get("/api/search", async (req, res) => {
   }
 });
 
+function normTrackTitle(str) {
+  return decodeHtml(str || '')
+    .replace(/\(.*?\)/g, ' ')
+    .replace(/\[.*?\]/g, ' ')
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function fuzzyTrackKey(str) {
+  return normTrackTitle(str)
+    .replace(/aa/g, 'a')
+    .replace(/ee/g, 'i')
+    .replace(/oo/g, 'u')
+    .replace(/kh/g, 'k')
+    .replace(/gh/g, 'g')
+    .replace(/sh/g, 's')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isLowQualityVariant(songObj, rawQuery) {
+  const qLow = (rawQuery || '').toLowerCase();
+  const explicitRequest = /\b(lofi|lo-fi|remix|dj|flute|bansuri|instrumental|karaoke|slowed|reverb|ringtone|bgm|8d|piano|guitar|violin|cover|unplugged)\b/i.test(qLow);
+  if (explicitRequest) return false;
+
+  const title = decodeHtml(songObj?.song || songObj?.title || '');
+  const album = decodeHtml(songObj?.album || '');
+  const singers = decodeHtml(songObj?.singers || songObj?.primary_artists || songObj?.music || '');
+  const combined = `${title} ${album} ${singers}`;
+  return /\b(instrumental|karaoke|flute|bansuri|piano special|piano|guitar version|violin|ringtone|bgm|8d|slowed|reverb|lofi|lo-fi|mashup|unplugged cover|tribute|remix|dj\s+[a-z0-9]+)\b/i.test(combined);
+}
+
+function rankSaavnTracks(tracks, rawQuery) {
+  if (!Array.isArray(tracks) || tracks.length === 0) return [];
+  const qNorm = normTrackTitle(rawQuery);
+  const qFuzzy = fuzzyTrackKey(rawQuery);
+  const qWords = qNorm.split(' ').filter((w) => w.length >= 2);
+  const qFuzzyWords = qFuzzy.split(' ').filter((w) => w.length >= 2);
+
+  return [...tracks].sort((a, b) => {
+    const score = (s) => {
+      const tRaw = decodeHtml(s?.song || s?.title || '');
+      const tNorm = normTrackTitle(tRaw);
+      const tFuzzy = fuzzyTrackKey(tRaw);
+      const albumNorm = normTrackTitle(s?.album || '');
+      const artistNorm = normTrackTitle(s?.primary_artists || s?.singers || s?.music || '');
+      const fullNorm = `${tNorm} ${albumNorm} ${artistNorm}`;
+      const fullFuzzy = fuzzyTrackKey(fullNorm);
+      const plays = parseInt(s?.play_count || 0, 10) || 0;
+
+      let pts = Math.log10(plays + 10) * 18; // ~138 for 45M plays, ~80 for 30K, ~35 for 90 plays
+
+      if (tNorm === qNorm || (qFuzzy && tFuzzy === qFuzzy)) {
+        pts += 55;
+      } else if (
+        (tNorm && qNorm && (tNorm.startsWith(qNorm) || qNorm.startsWith(tNorm))) ||
+        (tFuzzy && qFuzzy && (tFuzzy.startsWith(qFuzzy) || qFuzzy.startsWith(tFuzzy)))
+      ) {
+        pts += 42;
+      } else if (
+        (tNorm && qNorm && (tNorm.includes(qNorm) || qNorm.includes(tNorm))) ||
+        (tFuzzy && qFuzzy && (tFuzzy.includes(qFuzzy) || qFuzzy.includes(tFuzzy)))
+      ) {
+        pts += 26;
+      }
+
+      if (qWords.length > 0) {
+        let matched = 0;
+        for (let i = 0; i < qWords.length; i++) {
+          if (fullNorm.includes(qWords[i]) || (qFuzzyWords[i] && fullFuzzy.includes(qFuzzyWords[i]))) {
+            matched++;
+          }
+        }
+        pts += (matched / qWords.length) * 34;
+      }
+
+      // Strongly prefer real vocal originals over DJ/flute/karaoke/lofi variants unless explicitly asked
+      if (isLowQualityVariant(s, rawQuery)) {
+        pts -= 95;
+      }
+
+      // Mild bonus for original soundtrack album over compilation/mix albums
+      if (albumNorm && /\b(mix|beats|nonstop|non-stop|anthology|top\s+\d+|collection|compilation|hit songs|garba|dandiya)\b/i.test(albumNorm)) {
+        pts -= 8;
+      }
+
+      return pts;
+    };
+
+    const sA = score(a);
+    const sB = score(b);
+    if (Math.abs(sA - sB) > 1.5) return sB - sA;
+
+    const pA = parseInt(a.play_count || 0, 10) || 0;
+    const pB = parseInt(b.play_count || 0, 10) || 0;
+    if (pA !== pB) return pB - pA;
+
+    const yrA = parseInt(a.year || (a.more_info && a.more_info.year) || 2099, 10);
+    const yrB = parseInt(b.year || (b.more_info && b.more_info.year) || 2099, 10);
+    return yrA - yrB;
+  });
+}
+
+async function fetchSaavnRawTracks(q, limit = 30) {
+  if (!q) return [];
+  try {
+    const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=${limit}&q=${encodeURIComponent(q)}`;
+    const response = await fetchWithTimeout(searchUrl, { headers: SAAVN_HEADERS }, 5000);
+    const data = await response.json();
+    return Array.isArray(data.results) ? data.results : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+async function searchSaavnSmart(trackQuery, artistQuery = '', limit = 30) {
+  const fullQuery = `${trackQuery || ''} ${artistQuery || ''}`.trim();
+  const primary = await fetchSaavnRawTracks(fullQuery, limit);
+
+  const byId = new Map();
+  const addItems = (items) => {
+    for (const s of items || []) {
+      if (s?.id && !byId.has(s.id)) {
+        byId.set(s.id, s);
+      }
+    }
+  };
+  addItems(primary);
+
+  const maxRealPlays = primary.reduce((max, s) => {
+    if (isLowQualityVariant(s, fullQuery)) return max;
+    const p = parseInt(s.play_count || 0, 10) || 0;
+    return p > max ? p : max;
+  }, 0);
+
+  // Expand search when strict query yields very few tracks or only low-play covers/remixes
+  if (primary.length < 8 || maxRealPlays < 250000) {
+    const cleanWords = normTrackTitle(trackQuery).split(' ').filter(Boolean);
+    const extraQueries = [];
+
+    if (artistQuery && trackQuery) extraQueries.push(trackQuery.trim());
+    const stripped = (trackQuery || '').replace(/\(.*?\)/g, '').replace(/\[.*?\]/g, '').replace(/['"]/g, '').replace(/\s+/g, ' ').trim();
+    if (stripped && stripped.toLowerCase() !== fullQuery.toLowerCase()) extraQueries.push(stripped);
+
+    if (cleanWords.length >= 3) {
+      extraQueries.push(cleanWords.slice(0, cleanWords.length - 1).join(' '));
+    }
+    if (cleanWords.length >= 4) {
+      extraQueries.push(cleanWords.slice(0, 2).join(' '));
+    }
+
+    const uniqueExtra = [...new Set(extraQueries.filter((q) => q && q.toLowerCase() !== fullQuery.toLowerCase()))].slice(0, 3);
+    if (uniqueExtra.length > 0) {
+      const batches = await Promise.all(uniqueExtra.map((q) => fetchSaavnRawTracks(q, 20)));
+      for (const batch of batches) addItems(batch);
+    }
+  }
+
+  return rankSaavnTracks(Array.from(byId.values()), fullQuery);
+}
+
 // Search Track with JioSaavn (authentic HD 500x500 movie/album artwork & metadata) + iTunes fallback
 app.get("/api/track/search", async (req, res) => {
   try {
     const track = (req.query.q || "Tum Hi Ho").trim();
     const artist = (req.query.artist || "").trim();
-    const query = `${track} ${artist}`.trim();
-    console.log(`🎶 Searching for track: ${query}`);
+    console.log(`🎶 Searching for track: ${track} ${artist}`.trim());
 
-    async function querySaavnTracks(q) {
-      const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=30&q=${encodeURIComponent(q)}`;
-      const response = await fetchWithTimeout(searchUrl, { headers: SAAVN_HEADERS }, 5000);
-      const data = await response.json();
-      return data.results || [];
-    }
-
-    let raw = await querySaavnTracks(query);
-    if (raw.length === 0 && artist) {
-      raw = await querySaavnTracks(track);
-    }
-
-    const cleanQ = track.replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
-
-    // Find maximum play count among title matches
-    let maxPlays = 0;
-    for (const s of raw) {
-      const t = decodeHtml(s.song || s.title || '').replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
-      if (t === cleanQ || t.startsWith(cleanQ)) {
-        const p = parseInt(s.play_count || 0, 10);
-        if (p > maxPlays) maxPlays = p;
-      }
-    }
-
-    // Sort: Title match first, top-tier plays with earliest year (original film album), then play count
-    raw.sort((a, b) => {
-      const tA = decodeHtml(a.song || a.title || '').replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
-      const tB = decodeHtml(b.song || b.title || '').replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
-      const exactA = tA === cleanQ || tA.startsWith(cleanQ);
-      const exactB = tB === cleanQ || tB.startsWith(cleanQ);
-
-      if (exactA && !exactB) return -1;
-      if (!exactA && exactB) return 1;
-
-      const pA = parseInt(a.play_count || 0, 10);
-      const pB = parseInt(b.play_count || 0, 10);
-
-      const topTierA = maxPlays > 100000 && pA >= maxPlays * 0.5;
-      const topTierB = maxPlays > 100000 && pB >= maxPlays * 0.5;
-
-      if (topTierA && topTierB) {
-        const yrA = parseInt(a.year || (a.more_info && a.more_info.year) || 2099, 10);
-        const yrB = parseInt(b.year || (b.more_info && b.more_info.year) || 2099, 10);
-        if (yrA !== yrB) return yrA - yrB;
-      }
-
-      if (topTierA && !topTierB) return -1;
-      if (!topTierA && topTierB) return 1;
-
-      return pB - pA;
-    });
+    const raw = await searchSaavnSmart(track, artist, 30);
 
     // Deduplicate songs by title + album to avoid repetitive compilation rows
     const seen = new Set();
@@ -715,80 +827,42 @@ app.get("/api/yt/search", async (req, res) => {
 // JioSaavn Search and Direct Ad-Free Audio Stream Routes
 app.get("/api/saavn/search", async (req, res) => {
   try {
-    const rawQuery = req.query.q;
-    if (!rawQuery) return res.status(400).json({ error: "Missing query" });
+    const rawQuery = (req.query.q || "").trim();
+    const requestedId = (req.query.id || "").trim();
+    if (!rawQuery && !requestedId) return res.status(400).json({ error: "Missing query or id" });
 
-    console.log(`🎶 JioSaavn searching for: ${rawQuery}`);
+    console.log(`🎶 JioSaavn resolving stream: ${rawQuery}${requestedId ? ` [id=${requestedId}]` : ''}`);
 
-    async function fetchFromSaavn(q) {
-      const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=20&q=${encodeURIComponent(q)}`;
-      const searchRes = await fetchWithTimeout(searchUrl, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    let song = null;
+
+    // 1. Exact track lookup by JioSaavn song ID when available (guarantees exact song, never swaps to cover/DJ)
+    if (requestedId && !/^\d{7,}$/.test(requestedId)) {
+      try {
+        const detailUrl = `https://www.jiosaavn.com/api.php?__call=song.getDetails&_format=json&_marker=0&cc=in&pids=${encodeURIComponent(requestedId)}`;
+        const detailRes = await fetchWithTimeout(detailUrl, { headers: SAAVN_HEADERS }, 4500);
+        const detailData = await detailRes.json();
+        const candidate = detailData?.[requestedId] || detailData?.songs?.[0];
+        if (candidate && (candidate.encrypted_media_url || candidate.more_info?.encrypted_media_url)) {
+          song = candidate;
         }
-      }, 5000);
-      return await searchRes.json();
+      } catch (e) {}
     }
 
-    let searchData = await fetchFromSaavn(rawQuery);
-
-    if (!searchData.results || searchData.results.length === 0) {
-      // Clean query by removing (From ...), [Remix], etc.
-      const cleaned = rawQuery.replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").replace(/\s+/g, " ").trim();
-      if (cleaned && cleaned !== rawQuery) {
-        console.log(`🎶 Retrying with cleaned query: ${cleaned}`);
-        searchData = await fetchFromSaavn(cleaned);
+    // 2. Smart multi-query search + vocal/popularity ranking fallback
+    if (!song && rawQuery) {
+      const ranked = await searchSaavnSmart(rawQuery, '', 20);
+      const playable = ranked.filter(s => !!(s.encrypted_media_url || (s.more_info && s.more_info.encrypted_media_url)));
+      if (playable.length > 0) {
+        song = playable[0];
+      } else if (ranked.length > 0) {
+        song = ranked[0];
       }
     }
 
-    if (!searchData.results || searchData.results.length === 0) {
+    if (!song) {
       return res.status(404).json({ success: false, error: "Song not found on JioSaavn" });
     }
 
-    // Filter to songs that have playable audio streams
-    const playable = searchData.results.filter(s => !!(s.encrypted_media_url || (s.more_info && s.more_info.encrypted_media_url)));
-    const cleanTitle = rawQuery.replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
-
-    // Find maximum play count among matching title songs
-    let maxPlays = 0;
-    for (const s of playable) {
-      const songTitle = (s.song || s.title || '').replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
-      if (songTitle === cleanTitle || songTitle.startsWith(cleanTitle)) {
-        const p = parseInt(s.play_count || 0);
-        if (p > maxPlays) maxPlays = p;
-      }
-    }
-
-    // Prioritize songs whose title matches, top-tier plays with EARLIEST release year (original film soundtrack)
-    playable.sort((a, b) => {
-      const songA = (a.song || a.title || '').replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
-      const songB = (b.song || b.title || '').replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim().toLowerCase();
-      const exactA = songA === cleanTitle || cleanTitle.startsWith(songA);
-      const exactB = songB === cleanTitle || cleanTitle.startsWith(songB);
-
-      if (exactA && !exactB) return -1;
-      if (!exactA && exactB) return 1;
-
-      const pA = parseInt(a.play_count || 0);
-      const pB = parseInt(b.play_count || 0);
-
-      // Top-tier plays: songs within 50% of the maximum hit count
-      const topTierA = maxPlays > 100000 && pA >= maxPlays * 0.5;
-      const topTierB = maxPlays > 100000 && pB >= maxPlays * 0.5;
-
-      if (topTierA && topTierB) {
-        const yrA = parseInt(a.year || (a.more_info && a.more_info.year) || 2099);
-        const yrB = parseInt(b.year || (b.more_info && b.more_info.year) || 2099);
-        if (yrA !== yrB) return yrA - yrB;
-      }
-
-      if (topTierA && !topTierB) return -1;
-      if (!topTierA && topTierB) return 1;
-
-      return pB - pA;
-    });
-
-    const song = playable.length > 0 ? playable[0] : searchData.results[0];
     const encUrl = song.encrypted_media_url || (song.more_info && song.more_info.encrypted_media_url);
 
     if (!encUrl) {
