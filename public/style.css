@@ -4620,3 +4620,346 @@ body.player-active .toast-container {
     gap: 8px;
 }
 
+/* ==========================================
+   🎨 THEMES (Spotify Emerald, AMOLED Black, Sunset Gold)
+   ========================================== */
+:root[data-theme="emerald"] {
+    --bg-color: #09140d;
+    --bg-gradient: linear-gradient(135deg, #07120c 0%, #0f291a 50%, #0d1612 100%);
+    --glass-bg: rgba(14, 28, 20, 0.72);
+    --neon-cyan: #1db954;
+    --neon-pink: #1ed760;
+    --neon-gradient: linear-gradient(135deg, #1db954 0%, #1ed760 100%);
+    --neon-gradient-alt: linear-gradient(135deg, #10b981 0%, #34d399 100%);
+}
+
+:root[data-theme="amoled"] {
+    --bg-color: #000000;
+    --bg-gradient: linear-gradient(135deg, #000000 0%, #060913 55%, #000000 100%);
+    --glass-bg: rgba(10, 10, 14, 0.85);
+    --glass-border: rgba(255, 255, 255, 0.1);
+    --neon-cyan: #38bdf8;
+    --neon-pink: #a855f7;
+    --neon-gradient: linear-gradient(135deg, #38bdf8 0%, #818cf8 100%);
+    --neon-gradient-alt: linear-gradient(135deg, #a855f7 0%, #ec4899 100%);
+}
+
+:root[data-theme="gold"] {
+    --bg-color: #160c14;
+    --bg-gradient: linear-gradient(135deg, #160c14 0%, #2d142c 50%, #1b111d 100%);
+    --glass-bg: rgba(34, 18, 28, 0.72);
+    --neon-cyan: #fbbf24;
+    --neon-pink: #f43f5e;
+    --neon-gradient: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%);
+    --neon-gradient-alt: linear-gradient(135deg, #f43f5e 0%, #fb923c 100%);
+}
+
+.theme-picker-wrap {
+    position: relative;
+}
+
+.header-theme-btn {
+    border-color: rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.theme-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    min-width: 185px;
+    background: rgba(15, 16, 30, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    padding: 6px;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(18px);
+    z-index: 1200;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.theme-option-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: #fff;
+    font-size: 13px;
+    font-family: 'Poppins', sans-serif;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.18s;
+}
+
+.theme-option-btn:hover,
+.theme-option-btn.active {
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.theme-swatch-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+/* ==========================================
+   ✨ MADE FOR YOU & TOP PLAYED
+   ========================================== */
+.for-you-mix-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.for-you-mix-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 15px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    cursor: pointer;
+    transition: transform 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.for-you-mix-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--neon-cyan);
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.for-you-mix-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: var(--neon-gradient);
+    color: #081018;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    flex-shrink: 0;
+}
+
+.for-you-mix-card.mix-liked .for-you-mix-icon {
+    background: var(--neon-gradient-alt);
+    color: #fff;
+}
+
+.for-you-mix-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+}
+
+.for-you-mix-sub {
+    font-size: 11.5px;
+    color: var(--text-muted);
+}
+
+.for-you-mix-play {
+    margin-left: auto;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--neon-cyan);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    flex-shrink: 0;
+}
+
+.top-played-chips-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.top-played-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: #fff;
+    font-size: 12px;
+    font-family: 'Poppins', sans-serif;
+    cursor: pointer;
+    max-width: 220px;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.top-played-chip:hover {
+    border-color: var(--neon-cyan);
+    background: rgba(0, 242, 254, 0.1);
+}
+
+.top-played-count {
+    color: var(--neon-cyan);
+    font-weight: 700;
+    font-size: 11px;
+}
+
+.top-played-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ==========================================
+   🌊 LIVE BEAT VISUALIZER & PARTY LYRICS MODE
+   ========================================== */
+.now-playing-visualizer {
+    width: 100%;
+    max-width: 280px;
+    height: 34px;
+    margin: 4px auto 2px;
+    display: block;
+}
+
+body.player-active .modal-overlay.lyrics-party-overlay,
+.modal-overlay.lyrics-party-overlay {
+    padding: 0 !important;
+    padding-bottom: 0 !important;
+    z-index: 10005 !important;
+    align-items: stretch !important;
+    justify-content: stretch !important;
+}
+
+.lyrics-party-card {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    border: none !important;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.lyrics-party-card #lyricsBody {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+}
+
+.lyrics-party-card .synced-lyric-line {
+    font-size: 20px;
+    padding: 10px 14px;
+}
+
+.lyrics-party-card .synced-lyric-line.active {
+    font-size: 27px;
+    text-shadow: 0 0 24px rgba(0, 242, 254, 0.55);
+}
+
+.lyrics-party-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 12px 16px 20px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(0, 0, 0, 0.45);
+}
+
+/* ==========================================
+   📴 OFFLINE READY PILL & PRIVACY FOOTER
+   ========================================== */
+.offline-ready-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    background: rgba(29, 185, 84, 0.16);
+    border: 1px solid rgba(29, 185, 84, 0.4);
+    color: #4ade80;
+}
+
+.player-action-btn.offline-saved {
+    color: #4ade80 !important;
+    border-color: rgba(74, 222, 128, 0.45) !important;
+    background: rgba(74, 222, 128, 0.12) !important;
+}
+
+.footer-links {
+    margin-top: 8px;
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+}
+
+.footer-link-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-family: 'Poppins', sans-serif;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: color 0.2s;
+}
+
+.footer-link-btn:hover {
+    color: var(--neon-cyan);
+}
+
+.privacy-section {
+    margin-bottom: 18px;
+}
+
+.privacy-section h4 {
+    font-size: 15px;
+    color: var(--neon-cyan);
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.privacy-section p,
+.privacy-section li {
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.82);
+    line-height: 1.65;
+}
+
+.privacy-section ul {
+    padding-left: 18px;
+    margin-top: 6px;
+}
+
+@media (max-width: 768px) {
+    .lyrics-party-card .synced-lyric-line {
+        font-size: 17px;
+    }
+    .lyrics-party-card .synced-lyric-line.active {
+        font-size: 22px;
+    }
+    .theme-popover {
+        right: auto;
+        left: 0;
+    }
+}
+
+

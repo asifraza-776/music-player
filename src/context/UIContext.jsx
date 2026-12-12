@@ -2,6 +2,13 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 
 const UIContext = createContext();
 
+export const APP_THEMES = [
+  { id: 'cyber', label: 'Neon Cyber', swatch: '#00f2fe', secondary: '#ff0844' },
+  { id: 'emerald', label: 'Spotify Emerald', swatch: '#1db954', secondary: '#1ed760' },
+  { id: 'amoled', label: 'AMOLED Black', swatch: '#38bdf8', secondary: '#000000' },
+  { id: 'gold', label: 'Sunset Gold', swatch: '#f59e0b', secondary: '#ec4899' },
+];
+
 export function UIProvider({ children }) {
   const [currentView, setCurrentView] = useState(() => {
     const params = new URLSearchParams(window.location.search);
@@ -18,6 +25,27 @@ export function UIProvider({ children }) {
   const [deferredPwaPrompt, setDeferredPwaPrompt] = useState(null);
   const [canInstallPWA, setCanInstallPWA] = useState(false);
   const [pendingArtistSearch, setPendingArtistSearch] = useState('');
+  const [theme, setThemeState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('melodysphere_theme');
+      return APP_THEMES.some((t) => t.id === saved) ? saved : 'cyber';
+    } catch (e) {
+      return 'cyber';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('melodysphere_theme', theme);
+    } catch (e) {}
+  }, [theme]);
+
+  const setTheme = useCallback((nextTheme) => {
+    if (APP_THEMES.some((t) => t.id === nextTheme)) {
+      setThemeState(nextTheme);
+    }
+  }, []);
 
   const activeModalRef = useRef(activeModal);
   const currentViewRef = useRef(currentView);
@@ -270,6 +298,8 @@ export function UIProvider({ children }) {
         showToast,
         canInstallPWA,
         installPWA,
+        theme,
+        setTheme,
       }}
     >
       {children}

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useUI } from '../../context/UIContext';
 import { usePlayer, EQ_PRESETS } from '../../context/PlayerContext';
 import { useLibrary } from '../../context/LibraryContext';
+import { isTrackOffline, saveTrackOffline, removeOfflineTrack } from '../../utils/offlineCache';
 
 function formatTime(seconds) {
   if (isNaN(seconds) || seconds < 0) return '0:00';
@@ -33,6 +34,7 @@ export default function NowPlayingModal() {
     toggleShuffle,
     toggleRepeat,
     startRadio,
+    getVisualizerData,
   } = usePlayer();
   const { isTrackLiked, toggleTrackLike } = useLibrary();
 
@@ -40,11 +42,77 @@ export default function NowPlayingModal() {
   const [isDragging, setIsDragging] = useState(false);
   const [dragProgress, setDragProgress] = useState(0);
   const [showAudioPanel, setShowAudioPanel] = useState(false);
+  const [savingOffline, setSavingOffline] = useState(false);
+  const [offlineSaved, setOfflineSaved] = useState(false);
   const draggingRef = useRef(false);
+  const canvasRef = useRef(null);
+  const artTouchRef = useRef(null);
 
   useEffect(() => {
     setImgError(false);
   }, [currentTrack?.image]);
+
+  useEffect(() => {
+    const syncOfflineFlag = () => {
+      setOfflineSaved(currentTrack?.track ? isTrackOffline(currentTrack.track, currentTrack.artist || '') : false);
+    };
+    syncOfflineFlag();
+    window.addEventListener('melodysphere-offline-updated', syncOfflineFlag);
+    return () => window.removeEventListener('melodysphere-offline-updated', syncOfflineFlag);
+  }, [currentTrack?.track, currentTrack?.artist]);
+
+  // Live Neon Beat Visualizer
+  useEffect(() => {
+    if (activeModal !== 'nowPlaying' || !currentTrack) return;
+    let rafId = null;
+
+    const drawFrame = () => {
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const bars = 26;
+        const levels = getVisualizerData ? getVisualizerData(bars) : new Array(bars).fill(0.12);
+        const gap = 4;
+        const barW = Math.max(3, Math.floor((w - gap * (bars - 1)) / bars));
+        const totalW = bars * barW + (bars - 1) * gap;
+        const startX = Math.max(0, Math.floor((w - totalW) / 2));
+
+        const cs = getComputedStyle(document.documentElement);
+        const c1 = cs.getPropertyValue('--neon-cyan').trim() || '#00f2fe';
+        const c2 = cs.getPropertyValue('--neon-pink').trim() || '#ff0844';
+        const grad = ctx.createLinearGradient(0, h, 0, 0);
+        grad.addColorStop(0, c1);
+        grad.addColorStop(1, c2);
+        ctx.fillStyle = grad;
+
+        for (let i = 0; i < bars; i++) {
+          const val = isPlaying ? (levels[i] || 0.12) : 0.09;
+          const bh = Math.max(3, Math.round(val * (h - 4)));
+          const x = startX + i * (barW + gap);
+          const y = h - bh;
+          ctx.beginPath();
+          if (ctx.roundRect) {
+            ctx.roundRect(x, y, barW, bh, 3);
+          } else {
+            ctx.rect(x, y, barW, bh);
+          }
+          ctx.fill();
+        }
+      }
+      if (isPlaying) {
+        rafId = requestAnimationFrame(drawFrame);
+      }
+    };
+
+    drawFrame();
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [activeModal, currentTrack, isPlaying, getVisualizerData]);
 
   if (activeModal !== 'nowPlaying' || !currentTrack) return null;
 
@@ -79,6 +147,28 @@ export default function NowPlayingModal() {
     showToast?.('Share Ready', shareUrl, 'info');
   };
 
+  const handleToggleOffline = async () => {
+    if (!currentTrack?.track || savingOffline) return;
+    if (offlineSaved) {
+      await removeOfflineTrack(currentTrack.track, currentTrack.artist || '');
+      showToast?.('Removed from Offline', currentTrack.track, 'info');
+      return;
+    }
+    setSavingOffline(true);
+    try {
+      const res = await saveTrackOffline(currentTrack);
+      if (res.success) {
+        showToast?.('Saved for Offline Play!', `${currentTrack.track} cached in device`, 'success');
+      } else {
+        showToast?.('Offline Save Failed', res.error || 'Could not cache stream', 'error');
+      }
+    } catch (e) {
+      showToast?.('Offline Save Failed', e.message || 'Could not cache stream', 'error');
+    } finally {
+      setSavingOffline(false);
+    }
+  };
+
   const speeds = [0.75, 1, 1.25, 1.5];
 
   return (
@@ -95,6 +185,9 @@ export default function NowPlayingModal() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <i className="fas fa-compact-disc fa-spin" style={{ color: 'var(--neon-cyan)', animationDuration: isPlaying ? '4s' : '0s' }}></i>
             <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#fff' }}>Now Playing</h3>
+            {playbackSource === 'offline' && (
+              <span className="offline-ready-pill">OFFLINE</span>
+            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <button
@@ -112,6 +205,21 @@ export default function NowPlayingModal() {
         <div className="modal-body now-playing-modal-body">
           <div
             className="now-playing-art-wrap"
+            onTouchStart={(e) => {
+              if (e.touches.length === 1) {
+                artTouchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+              }
+            }}
+            onTouchEnd={(e) => {
+              if (!artTouchRef.current || !e.changedTouches.length) return;
+              const dx = e.changedTouches[0].clientX - artTouchRef.current.x;
+              const dy = e.changedTouches[0].clientY - artTouchRef.current.y;
+              artTouchRef.current = null;
+              if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                if (dx < 0) playNext(false);
+                else playPrevious();
+              }
+            }}
             style={{
               boxShadow: ambientGlow
                 ? `0 18px 45px rgba(0, 0, 0, 0.7), 0 0 36px ${ambientGlow}`
@@ -144,6 +252,8 @@ export default function NowPlayingModal() {
             </div>
             <div className="now-playing-modal-artist">{currentTrack.artist || 'Unknown Artist'}</div>
           </div>
+
+          <canvas ref={canvasRef} id="nowPlayingVisualizer" className="now-playing-visualizer" width={280} height={34} />
 
           {showAudioPanel && (
             <div className="audio-eq-panel">
@@ -331,6 +441,17 @@ export default function NowPlayingModal() {
             >
               <i className="fas fa-moon"></i>
               {sleepTimer && <span className="sleep-active-dot" style={{ display: 'block' }}></span>}
+            </button>
+            <button
+              type="button"
+              id="nowPlayingOfflineBtn"
+              className={`player-action-btn ${offlineSaved ? 'offline-saved' : ''}`}
+              onClick={handleToggleOffline}
+              disabled={savingOffline}
+              style={{ width: '36px', height: '36px', fontSize: '13px' }}
+              title={offlineSaved ? 'Saved Offline (Tap to remove)' : 'Save for Offline Play'}
+            >
+              <i className={`fas ${savingOffline ? 'fa-spinner fa-spin' : offlineSaved ? 'fa-check-circle' : 'fa-cloud-download-alt'}`}></i>
             </button>
             <button
               type="button"

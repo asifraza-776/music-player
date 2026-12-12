@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { UIProvider, useUI } from './context/UIContext';
 import { AuthProvider } from './context/AuthContext';
 import { LibraryProvider } from './context/LibraryContext';
@@ -15,11 +15,44 @@ import SleepTimerModal from './components/Modals/SleepTimerModal';
 import NowPlayingModal from './components/Modals/NowPlayingModal';
 import QueueModal from './components/Modals/QueueModal';
 import AuthModal from './components/Modals/AuthModal';
+import PrivacyModal from './components/Modals/PrivacyModal';
 import { CreatePlaylistModal, AddToPlaylistModal } from './components/Modals/PlaylistModals';
 import ToastContainer from './components/ToastContainer';
 
 function MainContent() {
-  const { currentView } = useUI();
+  const { currentView, openModal, showToast } = useUI();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const shareId = params.get('share');
+    if (shareId) {
+      fetch(`/api/playlists/share/${encodeURIComponent(shareId)}`)
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.success && data.playlist) {
+            const pl = data.playlist;
+            openModal('collection', {
+              type: 'shared',
+              id: pl.id,
+              shareId: pl.shareId,
+              title: pl.name,
+              description: pl.description,
+              ownerName: pl.ownerName,
+              image: pl.image,
+              tracks: pl.tracks || [],
+            });
+          } else {
+            showToast('Shared playlist unavailable', data.error || 'Link may have expired', 'warning');
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          window.history.replaceState({}, document.title, window.location.pathname + (window.location.hash || '#explore'));
+        });
+    } else if (window.location.hash === '#privacy' || params.get('privacy') === '1') {
+      openModal('privacy');
+    }
+  }, [openModal, showToast]);
 
   return (
     <>
@@ -42,6 +75,11 @@ function MainContent() {
         <p>
           <i className="fas fa-heart" style={{ color: 'var(--neon-pink)' }}></i> MelodySphere | Pure Ad-Free Music Discovery | Free Forever
         </p>
+        <div className="footer-links">
+          <button type="button" id="footerPrivacyBtn" className="footer-link-btn" onClick={() => openModal('privacy')}>
+            <i className="fas fa-shield-alt"></i> Privacy Policy & Terms
+          </button>
+        </div>
       </div>
 
       {/* Global Modals */}
@@ -51,6 +89,7 @@ function MainContent() {
       <NowPlayingModal />
       <QueueModal />
       <AuthModal />
+      <PrivacyModal />
       <CreatePlaylistModal />
       <AddToPlaylistModal />
 

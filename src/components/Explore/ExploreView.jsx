@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useUI } from '../../context/UIContext';
 import { usePlayer } from '../../context/PlayerContext';
-import { useLibrary } from '../../context/LibraryContext';
+import { useLibrary, userApiFetch } from '../../context/LibraryContext';
+import { useAuth } from '../../context/AuthContext';
 
 export default function ExploreView() {
   const [activeCategory, setActiveCategory] = useState('All');
@@ -9,6 +10,7 @@ export default function ExploreView() {
   const [recentSongs, setRecentSongs] = useState([]);
   const [allPlaylists, setAllPlaylists] = useState([]);
   const [allAlbums, setAllAlbums] = useState([]);
+  const [forYou, setForYou] = useState({ topPlayed: [], favoriteArtists: [] });
 
   const [visiblePopularCount, setVisiblePopularCount] = useState(8);
   const [visibleRecentCount, setVisibleRecentCount] = useState(8);
@@ -16,7 +18,7 @@ export default function ExploreView() {
   const [visibleAlbumsCount, setVisibleAlbumsCount] = useState(8);
   const [isLoading, setIsLoading] = useState(true);
 
-  const { openModal } = useUI();
+  const { openModal, setCurrentView, setPendingArtistSearch } = useUI();
   const {
     playMusic,
     addToQueue,
@@ -27,7 +29,27 @@ export default function ExploreView() {
     recentlyPlayed,
     clearRecentlyPlayed,
   } = usePlayer();
-  const { isTrackLiked, toggleTrackLike } = useLibrary();
+  const { library, isTrackLiked, toggleTrackLike } = useLibrary();
+  const { user, accessToken, authReady } = useAuth();
+
+  useEffect(() => {
+    if (!authReady) return;
+    let cancelled = false;
+    userApiFetch('/api/user/for-you', {}, accessToken)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled && data.success) {
+          setForYou({
+            topPlayed: data.topPlayed || [],
+            favoriteArtists: data.favoriteArtists || [],
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user?.id, accessToken, recentlyPlayed.length, library.likedTracks?.length]);
 
   const categories = [
     { label: 'All', text: 'All', icon: 'fa-globe' },
@@ -332,6 +354,86 @@ export default function ExploreView() {
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {/* 0.5 Made For You & Top Played (Driven by Supabase history + likes) */}
+          {activeCategory === 'All' && (forYou.topPlayed.length > 0 || (library.likedTracks || []).length > 0) && (
+            <div className="music-section" id="exploreForYouSection" style={{ marginBottom: '26px' }}>
+              <div className="section-header">
+                <div className="section-title">
+                  <i className="fas fa-magic" style={{ color: 'var(--neon-cyan)' }}></i> Made For You &amp; Top Played
+                </div>
+              </div>
+
+              <div className="for-you-mix-grid">
+                {forYou.topPlayed.length > 0 && (
+                  <div
+                    className="for-you-mix-card mix-repeats"
+                    onClick={() => {
+                      const first = forYou.topPlayed[0];
+                      playMusic(first.track, first.artist, first.image, forYou.topPlayed, 0);
+                    }}
+                  >
+                    <div className="for-you-mix-icon"><i className="fas fa-redo-alt"></i></div>
+                    <div>
+                      <div className="for-you-mix-title">Your Top Repeats</div>
+                      <div className="for-you-mix-sub">{forYou.topPlayed.length} most-played tracks</div>
+                    </div>
+                    <div className="for-you-mix-play"><i className="fas fa-play"></i></div>
+                  </div>
+                )}
+
+                {(library.likedTracks || []).length > 0 && (
+                  <div
+                    className="for-you-mix-card mix-liked"
+                    onClick={() => {
+                      const liked = library.likedTracks;
+                      playMusic(liked[0].track, liked[0].artist, liked[0].image, liked, 0);
+                    }}
+                  >
+                    <div className="for-you-mix-icon"><i className="fas fa-heart"></i></div>
+                    <div>
+                      <div className="for-you-mix-title">Liked Favorites Mix</div>
+                      <div className="for-you-mix-sub">{library.likedTracks.length} saved songs</div>
+                    </div>
+                    <div className="for-you-mix-play"><i className="fas fa-play"></i></div>
+                  </div>
+                )}
+
+                {forYou.favoriteArtists[0]?.name && (
+                  <div
+                    className="for-you-mix-card mix-artist"
+                    onClick={() => {
+                      setPendingArtistSearch(forYou.favoriteArtists[0].name);
+                      setCurrentView('search');
+                    }}
+                  >
+                    <div className="for-you-mix-icon"><i className="fas fa-star"></i></div>
+                    <div>
+                      <div className="for-you-mix-title">{forYou.favoriteArtists[0].name} Mix</div>
+                      <div className="for-you-mix-sub">Your #1 top artist</div>
+                    </div>
+                    <div className="for-you-mix-play"><i className="fas fa-arrow-right"></i></div>
+                  </div>
+                )}
+              </div>
+
+              {forYou.topPlayed.length > 0 && (
+                <div className="top-played-chips-row">
+                  {forYou.topPlayed.slice(0, 6).map((item, idx) => (
+                    <button
+                      key={`${item.track}-${idx}`}
+                      type="button"
+                      className="top-played-chip"
+                      onClick={() => playMusic(item.track, item.artist, item.image, forYou.topPlayed, idx)}
+                    >
+                      <span className="top-played-count">{item.playCount}×</span>
+                      <span className="top-played-name">{item.track}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

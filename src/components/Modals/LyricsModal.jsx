@@ -29,12 +29,13 @@ function parseSyncedLrc(rawLrc) {
 
 export default function LyricsModal() {
   const { activeModal, modalData, closeModal } = useUI();
-  const { currentTrack, currentTime, seekToTime } = usePlayer();
+  const { currentTrack, currentTime, seekToTime, isPlaying, togglePlay, playNext, playPrevious } = usePlayer();
 
   const [loading, setLoading] = useState(false);
   const [lyrics, setLyrics] = useState('');
   const [syncedRaw, setSyncedRaw] = useState('');
   const [autoScroll, setAutoScroll] = useState(true);
+  const [partyMode, setPartyMode] = useState(false);
   const [songMeta, setSongMeta] = useState({ title: '', artist: '' });
 
   const activeLineRef = useRef(null);
@@ -48,6 +49,7 @@ export default function LyricsModal() {
 
     setSongMeta({ title: track, artist });
     setAutoScroll(true);
+    setPartyMode(false);
 
     if (!track) {
       setLyrics('Please play a song first to view lyrics!');
@@ -138,13 +140,24 @@ export default function LyricsModal() {
   return (
     <div
       id="lyricsModal"
-      className="modal-overlay"
+      className={`modal-overlay ${partyMode ? 'lyrics-party-overlay' : ''}`}
       style={{ display: 'flex' }}
       onClick={(e) => {
         if (e.target === e.currentTarget) closeModal();
       }}
     >
-      <div className="modal-card">
+      <div
+        className={`modal-card ${partyMode ? 'lyrics-party-card' : ''}`}
+        style={
+          partyMode && currentTrack?.image
+            ? {
+                backgroundImage: `linear-gradient(rgba(10, 12, 24, 0.78), rgba(8, 8, 18, 0.92)), url(${currentTrack.image})`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+              }
+            : undefined
+        }
+      >
         <div className="modal-header">
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -162,7 +175,16 @@ export default function LyricsModal() {
               {syncedLines.length > 0 && isPlayingSameSong ? ' • Tap any line to jump' : ''}
             </p>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <button
+              type="button"
+              id="lyricsPartyBtn"
+              className={`queue-mini-btn ${partyMode ? 'active' : ''}`}
+              onClick={() => setPartyMode((p) => !p)}
+              title="Fullscreen Party / Karaoke Mode"
+            >
+              <i className={`fas ${partyMode ? 'fa-compress' : 'fa-expand'}`}></i> {partyMode ? 'Exit Party' : 'Party Mode'}
+            </button>
             {syncedLines.length > 0 && isPlayingSameSong && (
               <button
                 type="button"
@@ -179,7 +201,7 @@ export default function LyricsModal() {
         <div
           className="modal-body"
           id="lyricsBody"
-          style={{ maxHeight: '65vh', overflowY: 'auto', padding: '15px 20px' }}
+          style={{ maxHeight: partyMode ? 'calc(100vh - 165px)' : '65vh', overflowY: 'auto', padding: partyMode ? '28px 24px' : '15px 20px' }}
         >
           {loading ? (
             <div className="loading" style={{ display: 'block', padding: '30px' }}>
@@ -227,6 +249,19 @@ export default function LyricsModal() {
             </div>
           )}
         </div>
+        {partyMode && currentTrack && (
+          <div className="lyrics-party-controls">
+            <button type="button" className="player-action-btn" onClick={playPrevious} title="Previous">
+              <i className="fas fa-step-backward"></i>
+            </button>
+            <button type="button" className="now-playing-modal-play-btn" style={{ width: '44px', height: '44px', fontSize: '16px' }} onClick={togglePlay} title={isPlaying ? 'Pause' : 'Play'}>
+              <i className={`fas ${isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
+            </button>
+            <button type="button" className="player-action-btn" onClick={() => playNext(false)} title="Next">
+              <i className="fas fa-step-forward"></i>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

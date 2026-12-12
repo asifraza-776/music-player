@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef, useCallb
 import { useUI } from './UIContext';
 import { useAuth } from './AuthContext';
 import { userApiFetch } from './LibraryContext';
+import { getOfflineBlobUrl } from '../utils/offlineCache';
 
 const PlayerContext = createContext();
 
@@ -61,6 +62,9 @@ export function PlayerProvider({ children }) {
   const audioRef = useRef(null);
   const audioCtxRef = useRef(null);
   const eqFiltersRef = useRef(null);
+  const analyserRef = useRef(null);
+  const analyserBufRef = useRef(null);
+  const offlineBlobUrlRef = useRef(null);
   const eqSourceInitRef = useRef(false);
   const eqPresetRef = useRef(eqPreset);
   const playbackRateRef = useRef(1);
@@ -282,6 +286,10 @@ export function PlayerProvider({ children }) {
         treble.type = 'highshelf';
         treble.frequency.value = 8000;
 
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 64;
+        analyser.smoothingTimeConstant = 0.78;
+
         const cfg = EQ_PRESETS[eqPresetRef.current] || EQ_PRESETS.normal;
         bass.gain.value = cfg.bass;
         mid.gain.value = cfg.mid;
@@ -290,10 +298,13 @@ export function PlayerProvider({ children }) {
         source.connect(bass);
         bass.connect(mid);
         mid.connect(treble);
-        treble.connect(ctx.destination);
+        treble.connect(analyser);
+        analyser.connect(ctx.destination);
 
         audioCtxRef.current = ctx;
         eqFiltersRef.current = { bass, mid, treble };
+        analyserRef.current = analyser;
+        analyserBufRef.current = new Uint8Array(analyser.frequencyBinCount);
         eqSourceInitRef.current = true;
       }
 
@@ -303,6 +314,41 @@ export function PlayerProvider({ children }) {
     } catch (e) {
       console.warn('Web Audio EQ skipped:', e.message);
     }
+  }, []);
+
+  // Read live FFT spectrum data (falls back to rhythmic waveform when CORS/YouTube prevents raw FFT)
+  const getVisualizerData = useCallback((barCount = 24) => {
+    const out = new Array(barCount).fill(0.08);
+    if (!isPlayingRef.current) return out;
+
+    const analyser = analyserRef.current;
+    const buf = analyserBufRef.current;
+    if (analyser && buf && playbackSourceRef.current !== 'youtube') {
+      try {
+        analyser.getByteFrequencyData(buf);
+        let maxVal = 0;
+        for (let i = 0; i < buf.length; i++) {
+          if (buf[i] > maxVal) maxVal = buf[i];
+        }
+        if (maxVal > 4) {
+          for (let i = 0; i < barCount; i++) {
+            const bin = Math.min(buf.length - 1, Math.floor((i / barCount) * buf.length * 0.75));
+            out[i] = Math.max(0.08, Math.min(1, buf[bin] / 235));
+          }
+          return out;
+        }
+      } catch (e) {}
+    }
+
+    // Organic beat fallback when cross-origin audio blocks WebAudio FFT sampling
+    const t = Date.now() / 180;
+    for (let i = 0; i < barCount; i++) {
+      const wave1 = Math.sin(t + i * 0.45) * 0.35;
+      const wave2 = Math.cos(t * 1.6 - i * 0.28) * 0.25;
+      const centerBoost = 1 - Math.abs(i - barCount / 2) / (barCount * 0.75);
+      out[i] = Math.max(0.12, Math.min(0.95, 0.36 + (wave1 + wave2) * centerBoost));
+    }
+    return out;
   }, []);
 
   const recordPlayHistory = useCallback((meta) => {
@@ -551,6 +597,10 @@ export function PlayerProvider({ children }) {
       audioRef.current.removeAttribute('src');
       audioRef.current.load();
     }
+    if (offlineBlobUrlRef.current) {
+      try { URL.revokeObjectURL(offlineBlobUrlRef.current); } catch (e) {}
+      offlineBlobUrlRef.current = null;
+    }
     if (ytPlayerRef.current && ytPlayerRef.current.stopVideo) {
       try {
         ytPlayerRef.current.stopVideo();
@@ -558,6 +608,32 @@ export function PlayerProvider({ children }) {
     }
 
     try {
+      // 0. True Offline Cache playback (instant & works completely offline)
+      const offlineUrl = await getOfflineBlobUrl(track, artist);
+      if (playRequestIdRef.current !== reqId) {
+        if (offlineUrl) try { URL.revokeObjectURL(offlineUrl); } catch (e) {}
+        return;
+      }
+      if (offlineUrl && audioRef.current) {
+        try {
+          offlineBlobUrlRef.current = offlineUrl;
+          setPlaybackSource('offline');
+          ensureAudioEqualizer();
+          audioRef.current.volume = isMutedRef.current ? 0 : volumeRef.current / 100;
+          audioRef.current.playbackRate = playbackRateRef.current || 1;
+          audioRef.current.src = offlineUrl;
+          audioRef.current.currentTime = 0;
+          await audioRef.current.play();
+          if (playRequestIdRef.current !== reqId) return;
+          setIsPlaying(true);
+          setIsLoading(false);
+          isChangingSongRef.current = false;
+          return;
+        } catch (offErr) {
+          console.warn('Offline cached play fallback to network:', offErr.message);
+        }
+      }
+
       // 1. Try JioSaavn direct high quality stream
       const searchRes = await fetch(`/api/saavn/search?q=${encodeURIComponent(track + ' ' + artist)}`);
       if (playRequestIdRef.current !== reqId) return;
@@ -1149,6 +1225,7 @@ export function PlayerProvider({ children }) {
         setPlaybackRate: setPlaybackRateState,
         startSleepTimer,
         cancelSleepTimer,
+        getVisualizerData,
         playMusic,
         playTrackByIndex,
         pauseMusic,

@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useUI } from '../../context/UIContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { useLibrary } from '../../context/LibraryContext';
+import { useAuth } from '../../context/AuthContext';
 
 export default function CollectionModal() {
   const { activeModal, modalData, closeModal, openModal, showToast } = useUI();
   const { playMusic, pauseMusic, resumeMusic, togglePlay, currentTrack, isPlaying } = usePlayer();
+  const { user } = useAuth();
   const {
     isTrackLiked,
     toggleTrackLike,
@@ -14,10 +16,13 @@ export default function CollectionModal() {
     isPlaylistLiked,
     togglePlaylistLike,
     removeTrackFromPlaylist,
+    sharePlaylist,
+    saveSharedPlaylistCopy,
   } = useLibrary();
 
   const [loading, setLoading] = useState(false);
   const [collection, setCollection] = useState(null);
+  const [savingShared, setSavingShared] = useState(false);
 
   useEffect(() => {
     if (activeModal !== 'collection' || !modalData) {
@@ -25,21 +30,24 @@ export default function CollectionModal() {
       return;
     }
 
-    const { type, id, title, artist, description, image, tracks } = modalData;
+    const { type, id, shareId, title, artist, description, ownerName, image, tracks } = modalData;
 
-    if (type === 'custom') {
+    if (type === 'custom' || type === 'shared') {
       setCollection({
-        type: 'custom',
+        type,
         id,
+        shareId,
         title: title || 'My Playlist',
-        subtitle: description || 'Personal Playlist',
+        subtitle: type === 'shared' ? `Shared by ${ownerName || 'MelodySphere Listener'}` : (description || 'Personal Playlist'),
         image: image || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60',
         meta: `${(tracks || []).length} Songs`,
         songs: (tracks || []).map((t) => ({
-          title: t.track,
-          artist: t.artist,
-          image: t.image,
+          title: t.track || t.title,
+          artist: t.artist || '',
+          image: t.image || '',
         })),
+        rawTracks: tracks || [],
+        description: description || '',
       });
       setLoading(false);
       return;
@@ -182,7 +190,7 @@ export default function CollectionModal() {
               {collection.type.toUpperCase()}
             </span>
             <h3 id="collectionModalHeading" style={{ fontSize: '18px', fontWeight: 700, color: '#fff' }}>
-              {collection.type === 'album' ? 'Album Details' : collection.type === 'playlist' ? 'Playlist Details' : 'My Playlist'}
+              {collection.type === 'album' ? 'Album Details' : collection.type === 'playlist' ? 'Playlist Details' : collection.type === 'shared' ? 'Shared Playlist' : 'My Playlist'}
             </h3>
           </div>
           <i className="fas fa-times close-modal" onClick={closeModal}></i>
@@ -234,7 +242,7 @@ export default function CollectionModal() {
                 >
                   <i className="fas fa-random"></i> Shuffle
                 </button>
-                {collection.type !== 'custom' && (
+                {collection.type !== 'custom' && collection.type !== 'shared' && (
                   <button
                     className="tab-btn"
                     id="collectionLikeBtn"
@@ -243,6 +251,60 @@ export default function CollectionModal() {
                   >
                     <i className={isSaved ? 'fas fa-bookmark' : 'far fa-bookmark'}></i>{' '}
                     {isSaved ? 'Saved to Library' : 'Save to Library'}
+                  </button>
+                )}
+                {collection.type === 'custom' && (
+                  <button
+                    type="button"
+                    className="tab-btn"
+                    id="collectionShareBtn"
+                    style={{ padding: '10px 18px', borderRadius: '25px' }}
+                    onClick={async () => {
+                      const ownerName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || '';
+                      const res = await sharePlaylist({
+                        id: collection.id,
+                        name: collection.title,
+                        description: collection.description,
+                        image: collection.image,
+                        tracks: collection.rawTracks || [],
+                      }, ownerName);
+                      if (res.success && res.shareUrl) {
+                        if (navigator.clipboard?.writeText) {
+                          await navigator.clipboard.writeText(res.shareUrl);
+                          showToast('Playlist link copied!', 'Send to friends', 'success');
+                        } else {
+                          showToast('Share Link Ready', res.shareUrl, 'info');
+                        }
+                      }
+                    }}
+                  >
+                    <i className="fas fa-share-alt"></i> Share
+                  </button>
+                )}
+                {collection.type === 'shared' && (
+                  <button
+                    type="button"
+                    className="tab-btn"
+                    id="collectionSaveCopyBtn"
+                    disabled={savingShared}
+                    style={{ padding: '10px 18px', borderRadius: '25px', borderColor: 'var(--neon-cyan)', color: 'var(--neon-cyan)' }}
+                    onClick={async () => {
+                      setSavingShared(true);
+                      const res = await saveSharedPlaylistCopy({
+                        title: collection.title,
+                        description: collection.description,
+                        tracks: collection.rawTracks || [],
+                      });
+                      setSavingShared(false);
+                      if (res.success) {
+                        showToast('Saved to My Playlists!', collection.title, 'success');
+                      } else {
+                        showToast('Save failed', res.error || 'Try again', 'error');
+                      }
+                    }}
+                  >
+                    <i className={`fas ${savingShared ? 'fa-spinner fa-spin' : 'fa-plus-circle'}`}></i>{' '}
+                    {savingShared ? 'Saving...' : 'Save Copy to Library'}
                   </button>
                 )}
               </div>

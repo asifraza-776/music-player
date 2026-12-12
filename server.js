@@ -1694,6 +1694,86 @@ app.delete("/api/user/history", async (req, res) => {
   }
 });
 
+// Personalized "Made For You" & Top Played aggregation
+app.get("/api/user/for-you", async (req, res) => {
+  try {
+    const libCtx = await loadUserLibrary(req);
+    const likedTracks = libCtx.userLib?.likedTracks || [];
+    let rawHistory = [];
+
+    if (supabaseAdmin) {
+      try {
+        const { data, error } = await supabaseAdmin
+          .from('listening_history')
+          .select('track_id, title, artist, album, image, played_at')
+          .eq('user_id', libCtx.userId)
+          .order('played_at', { ascending: false })
+          .limit(120);
+        if (!error && Array.isArray(data)) rawHistory = data;
+      } catch (e) {}
+    }
+
+    if (!rawHistory.length) {
+      const { userLib } = getLocalUserData(libCtx.userId);
+      rawHistory = userLib.listeningHistory || [];
+    }
+
+    const playMap = new Map();
+    const artistCounts = new Map();
+
+    for (const h of rawHistory) {
+      const track = (h?.title || h?.track || '').toString().trim();
+      const artist = (h?.artist || '').toString().trim();
+      if (!track) continue;
+      const key = `${track.toLowerCase()}|${artist.toLowerCase()}`;
+      const existing = playMap.get(key);
+      if (existing) {
+        existing.playCount += 1;
+        if (!existing.image && h.image) existing.image = h.image;
+      } else {
+        playMap.set(key, {
+          id: (h?.track_id || h?.id || '').toString(),
+          track,
+          artist,
+          album: (h?.album || '').toString(),
+          image: (h?.image || '').toString(),
+          playCount: 1,
+          lastPlayedAt: h?.played_at || h?.playedAt || null
+        });
+      }
+
+      if (artist) {
+        const primary = artist.split(',')[0].trim();
+        if (primary) artistCounts.set(primary, (artistCounts.get(primary) || 0) + 1);
+      }
+    }
+
+    for (const l of likedTracks) {
+      const primary = (l?.artist || '').split(',')[0].trim();
+      if (primary) artistCounts.set(primary, (artistCounts.get(primary) || 0) + 2);
+    }
+
+    const topPlayed = Array.from(playMap.values())
+      .sort((a, b) => b.playCount - a.playCount)
+      .slice(0, 12);
+
+    const favoriteArtists = Array.from(artistCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([name, score]) => ({ name, score }));
+
+    res.json({
+      success: true,
+      cloud: libCtx.useCloud,
+      topPlayed,
+      favoriteArtists,
+      likedCount: likedTracks.length
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Toggle Like (track, album, or playlist) per user
 app.post("/api/user/library/like", async (req, res) => {
   try {
@@ -1840,6 +1920,98 @@ app.delete("/api/playlists/:id/tracks/:trackIndex", async (req, res) => {
       await saveUserLibrary(ctx);
     }
     res.json({ success: true, playlist });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Shareable Playlist Snapshots (stored cleanly in Supabase 'shared_playlists' library row or local JSON)
+async function loadSharedPlaylistsStore() {
+  if (supabaseAdmin) {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('user_libraries')
+        .select('custom_playlists')
+        .eq('user_id', 'shared_playlists')
+        .maybeSingle();
+      if (!error) {
+        return { useCloud: true, list: Array.isArray(data?.custom_playlists) ? data.custom_playlists : [] };
+      }
+    } catch (e) {}
+  }
+  const db = readDB();
+  return { useCloud: false, db, list: Array.isArray(db.sharedPlaylists) ? db.sharedPlaylists : [] };
+}
+
+async function saveSharedPlaylistsStore(store) {
+  if (store.useCloud && supabaseAdmin) {
+    const { error } = await supabaseAdmin.from('user_libraries').upsert({
+      user_id: 'shared_playlists',
+      liked_tracks: [],
+      liked_albums: [],
+      liked_playlists: [],
+      custom_playlists: store.list,
+      updated_at: new Date().toISOString()
+    });
+    if (!error) return true;
+  }
+  const db = store.db || readDB();
+  db.sharedPlaylists = store.list;
+  return writeDB(db);
+}
+
+app.post("/api/playlists/:id/share", async (req, res) => {
+  try {
+    const ctx = await loadUserLibrary(req);
+    let playlist = (ctx.userLib.customPlaylists || []).find(p => p.id === req.params.id);
+    if (!playlist && req.body && req.body.name) {
+      playlist = req.body;
+    }
+    if (!playlist) {
+      return res.status(404).json({ success: false, error: "Playlist not found" });
+    }
+
+    const shareId = playlist.shareId || `sh_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    const snapshot = {
+      shareId,
+      id: playlist.id || req.params.id,
+      name: (playlist.name || 'Shared Playlist').toString(),
+      description: (playlist.description || 'Shared via MelodySphere').toString(),
+      image: playlist.image || "",
+      ownerName: (req.body?.ownerName || 'MelodySphere Listener').toString().slice(0, 60),
+      tracks: Array.isArray(playlist.tracks) ? playlist.tracks.slice(0, 100) : [],
+      sharedAt: new Date().toISOString()
+    };
+
+    const store = await loadSharedPlaylistsStore();
+    const filtered = store.list.filter(s => s.shareId !== shareId && s.id !== snapshot.id);
+    store.list = [snapshot, ...filtered].slice(0, 500);
+    await saveSharedPlaylistsStore(store);
+
+    // Save shareId back on source custom playlist if owned
+    const owned = (ctx.userLib.customPlaylists || []).find(p => p.id === req.params.id);
+    if (owned && owned.shareId !== shareId) {
+      owned.shareId = shareId;
+      await saveUserLibrary(ctx);
+    }
+
+    res.json({ success: true, shareId, playlist: snapshot });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get("/api/playlists/share/:shareId", async (req, res) => {
+  try {
+    const shareId = (req.params.shareId || '').trim();
+    if (!shareId) return res.status(400).json({ success: false, error: "Share ID required" });
+
+    const store = await loadSharedPlaylistsStore();
+    const found = store.list.find(s => s.shareId === shareId || s.id === shareId);
+    if (!found) {
+      return res.status(404).json({ success: false, error: "Shared playlist not found or expired" });
+    }
+    res.json({ success: true, playlist: found });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

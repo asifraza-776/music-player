@@ -1,13 +1,23 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLibrary } from '../../context/LibraryContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { useUI } from '../../context/UIContext';
+import { useAuth } from '../../context/AuthContext';
+import { listOfflineTracks, removeOfflineTrack } from '../../utils/offlineCache';
 
 export default function LibraryView() {
   const [activeTab, setActiveTab] = useState('songs');
-  const { library, toggleTrackLike, toggleAlbumLike, togglePlaylistLike, deletePlaylist } = useLibrary();
+  const [offlineTracks, setOfflineTracks] = useState(listOfflineTracks);
+  const { library, toggleTrackLike, toggleAlbumLike, togglePlaylistLike, deletePlaylist, sharePlaylist } = useLibrary();
   const { playMusic, pauseMusic, resumeMusic, currentTrack, isPlaying } = usePlayer();
   const { openModal, showToast } = useUI();
+  const { user } = useAuth();
+
+  useEffect(() => {
+    const refresh = () => setOfflineTracks(listOfflineTracks());
+    window.addEventListener('melodysphere-offline-updated', refresh);
+    return () => window.removeEventListener('melodysphere-offline-updated', refresh);
+  }, []);
 
   const likedTracks = library.likedTracks || [];
   const likedAlbums = library.likedAlbums || [];
@@ -54,6 +64,13 @@ export default function LibraryView() {
             onClick={() => setActiveTab('custom')}
           >
             <i className="fas fa-folder-plus"></i> My Playlists (<span>{customPlaylists.length}</span>)
+          </button>
+          <button
+            className={`tab-btn ${activeTab === 'offline' ? 'active' : ''}`}
+            id="libraryOfflineTabBtn"
+            onClick={() => setActiveTab('offline')}
+          >
+            <i className="fas fa-cloud-download-alt"></i> Offline (<span>{offlineTracks.length}</span>)
           </button>
         </div>
 
@@ -324,20 +341,133 @@ export default function LibraryView() {
                     <div className="collection-card-subtitle">{count} Tracks</div>
                     <div className="collection-card-footer">
                       <span>{pl.description || 'Custom Playlist'}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <button
+                          type="button"
+                          className="card-delete-btn"
+                          style={{ color: 'var(--neon-cyan)', background: 'rgba(0, 242, 254, 0.1)', borderColor: 'rgba(0, 242, 254, 0.25)' }}
+                          aria-label="Share playlist"
+                          onClick={async (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const ownerName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || '';
+                            const res = await sharePlaylist(pl, ownerName);
+                            if (res.success && res.shareUrl) {
+                              try {
+                                if (navigator.share) {
+                                  await navigator.share({ title: pl.name, text: `Listen to my "${pl.name}" playlist on MelodySphere!`, url: res.shareUrl });
+                                  return;
+                                }
+                                if (navigator.clipboard?.writeText) {
+                                  await navigator.clipboard.writeText(res.shareUrl);
+                                  showToast('Playlist link copied!', 'Share it with friends', 'success');
+                                  return;
+                                }
+                              } catch (err) {
+                                if (err?.name === 'AbortError') return;
+                              }
+                              showToast('Share Link Ready', res.shareUrl, 'info');
+                            } else {
+                              showToast('Share failed', res.error || 'Try again', 'error');
+                            }
+                          }}
+                          title="Share Playlist Link"
+                        >
+                          <i className="fas fa-share-alt"></i>
+                        </button>
+                        <button
+                          type="button"
+                          className="card-delete-btn"
+                          aria-label="Delete playlist"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            deletePlaylist(pl.id);
+                            showToast('Playlist deleted', pl.name, 'info');
+                          }}
+                          title="Delete Playlist"
+                        >
+                          <i className="fas fa-trash"></i>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* Offline Saved Songs Tab */}
+        {activeTab === 'offline' && (
+          <div className="track-results-grid" id="libraryOfflineGrid">
+            {offlineTracks.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '50px', width: '100%', color: 'var(--text-muted)' }}>
+                <i className="fas fa-cloud-download-alt" style={{ fontSize: '45px', marginBottom: '15px', opacity: 0.5, color: 'var(--neon-cyan)' }}></i>
+                <p>No offline songs saved yet! Open Now Playing and tap the Offline Download button to listen without internet.</p>
+              </div>
+            ) : (
+              offlineTracks.map((item, index) => {
+                const songImg = item.image || defaultImg;
+                const tLower = (item.track || '').toLowerCase().trim();
+                const isThis =
+                  currentTrack &&
+                  ((currentTrack.track || '').toLowerCase().trim() === tLower ||
+                    (currentTrack.sourceTitle || '').toLowerCase().trim() === tLower);
+                const sizeMb = item.sizeBytes ? `${(item.sizeBytes / (1024 * 1024)).toFixed(1)} MB` : 'Cached';
+
+                const handleOfflineClick = () => {
+                  if (isThis) {
+                    if (isPlaying) pauseMusic();
+                    else resumeMusic();
+                  } else {
+                    playMusic(item.track, item.artist, songImg, offlineTracks, index);
+                  }
+                };
+
+                return (
+                  <div key={item.key || index} className={`track-item ${isThis ? 'track-item-playing' : ''}`}>
+                    <div className="track-thumbnail-wrap" onClick={handleOfflineClick}>
+                      <img
+                        src={songImg}
+                        className="track-thumbnail-img"
+                        alt={item.track}
+                        onError={(e) => { e.target.onerror = null; e.target.src = defaultImg; }}
+                      />
+                    </div>
+                    <div className="track-info" onClick={handleOfflineClick}>
+                      <div className="track-name" style={{ color: isThis ? 'var(--neon-cyan)' : 'inherit', fontWeight: isThis ? 700 : 'normal' }}>
+                        {index + 1}. {item.track}
+                        <span className="offline-ready-pill" style={{ marginLeft: '8px' }}>OFFLINE • {sizeMb}</span>
+                      </div>
+                      <div className="track-stats">
+                        <i className="fas fa-microphone"></i> {item.artist}
+                      </div>
+                    </div>
+                    <div className="track-actions">
                       <button
                         type="button"
                         className="card-delete-btn"
-                        aria-label="Delete playlist"
-                        onClick={(e) => {
-                          e.preventDefault();
+                        title="Remove from Offline"
+                        onClick={async (e) => {
                           e.stopPropagation();
-                          deletePlaylist(pl.id);
-                          showToast('Playlist deleted', pl.name, 'info');
+                          await removeOfflineTrack(item.track, item.artist);
+                          showToast('Removed from Offline', item.track, 'info');
                         }}
-                        title="Delete Playlist"
                       >
                         <i className="fas fa-trash"></i>
                       </button>
+                      <div
+                        className="track-play"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOfflineClick();
+                        }}
+                        style={isThis && isPlaying ? { background: 'var(--neon-cyan)', color: '#000' } : {}}
+                        title={isThis && isPlaying ? 'Pause' : 'Play Offline'}
+                      >
+                        <i className={`fas ${isThis && isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
+                      </div>
                     </div>
                   </div>
                 );

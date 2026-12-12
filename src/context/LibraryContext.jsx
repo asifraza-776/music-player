@@ -344,6 +344,76 @@ export function LibraryProvider({ children }) {
     } catch (e) {}
   }, [apiFetch]);
 
+  const sharePlaylist = useCallback(async (playlist, ownerName = '') => {
+    if (!playlist?.id) return { success: false, error: 'Invalid playlist' };
+    try {
+      const res = await apiFetch(`/api/playlists/${encodeURIComponent(playlist.id)}/share`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: playlist.name || playlist.title,
+          description: playlist.description || '',
+          image: playlist.image || '',
+          ownerName,
+          tracks: playlist.tracks || [],
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.shareId) {
+        const shareUrl = `${window.location.origin}/?share=${encodeURIComponent(data.shareId)}#library`;
+        return { success: true, shareId: data.shareId, shareUrl };
+      }
+      return { success: false, error: data.error || 'Could not generate share link' };
+    } catch (e) {
+      return { success: false, error: 'Network error' };
+    }
+  }, [apiFetch]);
+
+  const saveSharedPlaylistCopy = useCallback(async (shared) => {
+    if (!shared?.title) return { success: false };
+    try {
+      const created = await apiFetch('/api/playlists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: shared.title,
+          description: shared.description || 'Saved from shared link',
+        }),
+      });
+      const data = await created.json();
+      if (!data.success || !data.playlist) {
+        return { success: false, error: data.error || 'Failed to save playlist' };
+      }
+      const newPl = data.playlist;
+      for (const t of (shared.tracks || [])) {
+        await apiFetch(`/api/playlists/${newPl.id}/tracks`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            track: t.track || t.title,
+            artist: t.artist || '',
+            image: t.image || '',
+          }),
+        });
+      }
+      const libRes = await apiFetch('/api/user/library');
+      const libData = await libRes.json();
+      if (libData.success) {
+        const updated = {
+          likedTracks: libData.likedTracks || [],
+          likedAlbums: libData.likedAlbums || [],
+          likedPlaylists: libData.likedPlaylists || [],
+          customPlaylists: libData.customPlaylists || [],
+        };
+        setLibrary(updated);
+        saveLocal(updated);
+      }
+      return { success: true };
+    } catch (e) {
+      return { success: false, error: 'Network error' };
+    }
+  }, [apiFetch]);
+
   return (
     <LibraryContext.Provider
       value={{
@@ -358,6 +428,8 @@ export function LibraryProvider({ children }) {
         deletePlaylist,
         addTrackToPlaylist,
         removeTrackFromPlaylist,
+        sharePlaylist,
+        saveSharedPlaylistCopy,
       }}
     >
       {children}

@@ -101,6 +101,8 @@ export default function MusicPlayer() {
       } else {
         playPrevious();
       }
+    } else if (dy < -48 && Math.abs(dy) > Math.abs(dx) * 1.3 && currentTrack) {
+      openModal('nowPlaying');
     }
   };
 

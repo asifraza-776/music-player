@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v40-supabase-cloud-sync';
+const CACHE_NAME = 'melodysphere-v41-all-pro-features';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

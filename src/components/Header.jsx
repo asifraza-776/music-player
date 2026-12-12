@@ -1,10 +1,23 @@
-import React from 'react';
-import { useUI } from '../context/UIContext';
+import React, { useState, useEffect, useRef } from 'react';
+import { useUI, APP_THEMES } from '../context/UIContext';
 import { useAuth } from '../context/AuthContext';
 
 export default function Header() {
-  const { currentView, setCurrentView, canInstallPWA, installPWA, openModal } = useUI();
+  const { currentView, setCurrentView, canInstallPWA, installPWA, openModal, theme, setTheme, showToast } = useUI();
   const { user, authEnabled } = useAuth();
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const themeWrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!themeMenuOpen) return;
+    const closeOnOutside = (e) => {
+      if (themeWrapRef.current && !themeWrapRef.current.contains(e.target)) {
+        setThemeMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', closeOnOutside);
+    return () => document.removeEventListener('mousedown', closeOnOutside);
+  }, [themeMenuOpen]);
 
   const userName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || '';
 
@@ -24,6 +37,41 @@ export default function Header() {
                 <i className="fas fa-download"></i> <span className="pwa-btn-text">Install App</span>
               </button>
             )}
+            <div className="theme-picker-wrap" ref={themeWrapRef}>
+              <button
+                id="headerThemeBtn"
+                type="button"
+                className="pwa-header-btn header-theme-btn"
+                onClick={() => setThemeMenuOpen((p) => !p)}
+                title="Change App Theme"
+              >
+                <i className="fas fa-palette"></i>
+                <span className="pwa-btn-text">Theme</span>
+              </button>
+              {themeMenuOpen && (
+                <div className="theme-popover" id="themePopover">
+                  {APP_THEMES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`theme-option-btn ${theme === t.id ? 'active' : ''}`}
+                      onClick={() => {
+                        setTheme(t.id);
+                        setThemeMenuOpen(false);
+                        showToast?.(`Theme: ${t.label}`, '', 'info');
+                      }}
+                    >
+                      <span
+                        className="theme-swatch-dot"
+                        style={{ background: `linear-gradient(135deg, ${t.swatch}, ${t.secondary})` }}
+                      ></span>
+                      <span>{t.label}</span>
+                      {theme === t.id && <i className="fas fa-check" style={{ marginLeft: 'auto', color: 'var(--neon-cyan)' }}></i>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <button
               id="headerAuthBtn"
               className={`pwa-header-btn header-auth-btn ${user ? 'signed-in' : ''}`}
