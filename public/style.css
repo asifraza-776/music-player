@@ -216,9 +216,16 @@ body::after {
 }
 
 .library-tabs {
-    max-width: 600px;
+    max-width: 100%;
     margin: 0 0 25px 0;
     justify-content: flex-start;
+    flex-wrap: wrap;
+}
+
+.library-tabs .tab-btn {
+    padding: 10px 20px;
+    font-size: 14.5px;
+    white-space: nowrap;
 }
 
 .tab-btn {

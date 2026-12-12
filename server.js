@@ -2488,11 +2488,18 @@ const staticDir = fs.existsSync(path.join(__dirname, "dist"))
   ? path.join(__dirname, "dist")
   : path.join(__dirname, "public");
 
-app.use(express.static(staticDir));
+app.use(express.static(staticDir, {
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith("index.html") || filePath.endsWith("service-worker.js")) {
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    }
+  }
+}));
 
-// Catch-all: serve index.html for all non-API GET requests
+// Catch-all: serve index.html for all non-API/non-asset GET requests
 app.use((req, res, next) => {
-  if (req.method === "GET" && !req.path.startsWith("/api")) {
+  if (req.method === "GET" && !req.path.startsWith("/api") && !req.path.startsWith("/assets/")) {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     return res.sendFile(path.join(staticDir, "index.html"));
   }
   next();

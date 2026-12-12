@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v41-all-pro-features';
+const CACHE_NAME = 'melodysphere-v42-fresh-index';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
@@ -47,10 +47,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Handle HTML navigation (offline fallback page)
+  // Handle HTML navigation (always fetch fresh index.html so Vite asset hashes never go stale)
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(async () => {
+      fetch(event.request, { cache: 'no-store' }).catch(async () => {
         const cache = await caches.open(CACHE_NAME);
         const cachedOffline = await cache.match(OFFLINE_PAGE);
         return cachedOffline || cache.match('/index.html');
