@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v44-smart-saavn-search';
+const CACHE_NAME = 'melodysphere-v45-enter-search-form';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

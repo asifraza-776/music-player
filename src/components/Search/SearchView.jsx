@@ -696,19 +696,33 @@ export default function SearchView() {
 
         {/* 1. Artist Search */}
         <div id="artistSearch" style={{ display: activeTab === 'artist' ? 'block' : 'none' }}>
-          <div className="search-container">
+          <form
+            className="search-container"
+            onSubmit={(e) => {
+              e.preventDefault();
+              document.activeElement?.blur?.();
+              handleSearchArtist();
+            }}
+          >
             <div className="search-box">
               <div className="search-input-wrap">
                 <input
                   type="text"
                   id="artistInput"
+                  enterKeyHint="search"
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
                   placeholder="Type artist name (e.g. Arijit Singh, Atif Aslam)..."
                   value={artistQuery}
                   onChange={(e) => setArtistQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSearchArtist()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.keyCode === 13) {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                      handleSearchArtist();
+                    }
+                  }}
                 />
                 {artistQuery && (
                   <button
@@ -722,6 +736,7 @@ export default function SearchView() {
                   </button>
                 )}
                 <button
+                  type="button"
                   className={`mic-btn ${listeningTab === 'artist' ? 'listening' : ''}`}
                   onClick={() => startVoiceSearch('artist')}
                   title="Speak to Search"
@@ -729,28 +744,42 @@ export default function SearchView() {
                   <i className={recognizingTab === 'artist' ? 'fas fa-spinner fa-spin' : 'fas fa-microphone'}></i>
                 </button>
               </div>
-              <button className="search-btn" onClick={() => handleSearchArtist()}>
+              <button type="submit" className="search-btn">
                 <i className="fas fa-search"></i> Search
               </button>
             </div>
-          </div>
+          </form>
         </div>
 
         {/* 2. Track Search */}
         <div id="trackSearch" style={{ display: activeTab === 'track' ? 'block' : 'none' }}>
-          <div className="search-container">
+          <form
+            className="search-container"
+            onSubmit={(e) => {
+              e.preventDefault();
+              document.activeElement?.blur?.();
+              handleSearchTrack();
+            }}
+          >
             <div className="search-box track-search-box">
               <div className="track-input-row">
                 <input
                   type="text"
                   id="trackInput"
+                  enterKeyHint="search"
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
                   placeholder="Enter track name..."
                   value={trackQuery}
                   onChange={(e) => setTrackQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSearchTrack()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.keyCode === 13) {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                      handleSearchTrack();
+                    }
+                  }}
                 />
                 {trackQuery && (
                   <button
@@ -764,6 +793,7 @@ export default function SearchView() {
                   </button>
                 )}
                 <button
+                  type="button"
                   className={`mic-btn ${listeningTab === 'track' ? 'listening' : ''}`}
                   onClick={() => startVoiceSearch('track')}
                   title="Speak to Search"
@@ -774,36 +804,57 @@ export default function SearchView() {
               <input
                 type="text"
                 id="trackArtistInput"
+                enterKeyHint="search"
                 autoComplete="off"
                 autoCorrect="off"
                 spellCheck={false}
                 placeholder="Artist name (optional)"
                 value={trackArtistQuery}
                 onChange={(e) => setTrackArtistQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSearchTrack()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.keyCode === 13) {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                    handleSearchTrack();
+                  }
+                }}
               />
-              <button className="search-btn" onClick={() => handleSearchTrack()}>
+              <button type="submit" className="search-btn">
                 <i className="fas fa-search"></i> Search Track
               </button>
             </div>
-          </div>
+          </form>
         </div>
 
         {/* 3. Album Search */}
         <div id="albumSearch" style={{ display: activeTab === 'album' ? 'block' : 'none' }}>
-          <div className="search-container">
+          <form
+            className="search-container"
+            onSubmit={(e) => {
+              e.preventDefault();
+              document.activeElement?.blur?.();
+              handleSearchAlbum();
+            }}
+          >
             <div className="search-box">
               <div className="search-input-wrap">
                 <input
                   type="text"
                   id="albumInput"
+                  enterKeyHint="search"
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
                   placeholder="Type album name (e.g. Aashiqui 2, Rockstar, Animal)..."
                   value={albumQuery}
                   onChange={(e) => setAlbumQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSearchAlbum()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.keyCode === 13) {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                      handleSearchAlbum();
+                    }
+                  }}
                 />
                 {albumQuery && (
                   <button
@@ -817,6 +868,7 @@ export default function SearchView() {
                   </button>
                 )}
                 <button
+                  type="button"
                   className={`mic-btn ${listeningTab === 'album' ? 'listening' : ''}`}
                   onClick={() => startVoiceSearch('album')}
                   title="Speak to Search"
@@ -824,28 +876,42 @@ export default function SearchView() {
                   <i className={recognizingTab === 'album' ? 'fas fa-spinner fa-spin' : 'fas fa-microphone'}></i>
                 </button>
               </div>
-              <button className="search-btn" onClick={() => handleSearchAlbum()}>
+              <button type="submit" className="search-btn">
                 <i className="fas fa-search"></i> Search Album
               </button>
             </div>
-          </div>
+          </form>
         </div>
 
         {/* 4. Playlist Search */}
         <div id="playlistSearch" style={{ display: activeTab === 'playlist' ? 'block' : 'none' }}>
-          <div className="search-container">
+          <form
+            className="search-container"
+            onSubmit={(e) => {
+              e.preventDefault();
+              document.activeElement?.blur?.();
+              handleSearchPlaylist();
+            }}
+          >
             <div className="search-box">
               <div className="search-input-wrap">
                 <input
                   type="text"
                   id="playlistInput"
+                  enterKeyHint="search"
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
                   placeholder="Type playlist keyword (e.g. Romantic, Lo-Fi, Party)..."
                   value={playlistQuery}
                   onChange={(e) => setPlaylistQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSearchPlaylist()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.keyCode === 13) {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                      handleSearchPlaylist();
+                    }
+                  }}
                 />
                 {playlistQuery && (
                   <button
@@ -859,6 +925,7 @@ export default function SearchView() {
                   </button>
                 )}
                 <button
+                  type="button"
                   className={`mic-btn ${listeningTab === 'playlist' ? 'listening' : ''}`}
                   onClick={() => startVoiceSearch('playlist')}
                   title="Speak to Search"
@@ -866,11 +933,11 @@ export default function SearchView() {
                   <i className={recognizingTab === 'playlist' ? 'fas fa-spinner fa-spin' : 'fas fa-microphone'}></i>
                 </button>
               </div>
-              <button className="search-btn" onClick={() => handleSearchPlaylist()}>
+              <button type="submit" className="search-btn">
                 <i className="fas fa-search"></i> Search Playlist
               </button>
             </div>
-          </div>
+          </form>
         </div>
 
         {/* Recent Search Chips */}
