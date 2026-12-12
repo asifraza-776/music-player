@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v46-vercel-analytics';
+const CACHE_NAME = 'melodysphere-v48-mobile-modal-clearance';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

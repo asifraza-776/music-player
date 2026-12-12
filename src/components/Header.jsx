@@ -32,55 +32,57 @@ export default function Header() {
                 Sphere
               </span>
             </div>
-            {canInstallPWA && (
-              <button id="pwaInstallBtn" className="pwa-header-btn" onClick={installPWA}>
-                <i className="fas fa-download"></i> <span className="pwa-btn-text">Install App</span>
-              </button>
-            )}
-            <div className="theme-picker-wrap" ref={themeWrapRef}>
-              <button
-                id="headerThemeBtn"
-                type="button"
-                className="pwa-header-btn header-theme-btn"
-                onClick={() => setThemeMenuOpen((p) => !p)}
-                title="Change App Theme"
-              >
-                <i className="fas fa-palette"></i>
-                <span className="pwa-btn-text">Theme</span>
-              </button>
-              {themeMenuOpen && (
-                <div className="theme-popover" id="themePopover">
-                  {APP_THEMES.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      className={`theme-option-btn ${theme === t.id ? 'active' : ''}`}
-                      onClick={() => {
-                        setTheme(t.id);
-                        setThemeMenuOpen(false);
-                        showToast?.(`Theme: ${t.label}`, '', 'info');
-                      }}
-                    >
-                      <span
-                        className="theme-swatch-dot"
-                        style={{ background: `linear-gradient(135deg, ${t.swatch}, ${t.secondary})` }}
-                      ></span>
-                      <span>{t.label}</span>
-                      {theme === t.id && <i className="fas fa-check" style={{ marginLeft: 'auto', color: 'var(--neon-cyan)' }}></i>}
-                    </button>
-                  ))}
-                </div>
+            <div className="header-actions-group">
+              {canInstallPWA && (
+                <button id="pwaInstallBtn" className="pwa-header-btn" onClick={installPWA} title="Install App">
+                  <i className="fas fa-download"></i> <span className="pwa-btn-text pwa-install-label">Install</span>
+                </button>
               )}
+              <div className="theme-picker-wrap" ref={themeWrapRef}>
+                <button
+                  id="headerThemeBtn"
+                  type="button"
+                  className="pwa-header-btn header-theme-btn"
+                  onClick={() => setThemeMenuOpen((p) => !p)}
+                  title="Change App Theme"
+                >
+                  <i className="fas fa-palette"></i>
+                  <span className="pwa-btn-text pwa-theme-label">Theme</span>
+                </button>
+                {themeMenuOpen && (
+                  <div className="theme-popover" id="themePopover">
+                    {APP_THEMES.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`theme-option-btn ${theme === t.id ? 'active' : ''}`}
+                        onClick={() => {
+                          setTheme(t.id);
+                          setThemeMenuOpen(false);
+                          showToast?.(`Theme: ${t.label}`, '', 'info');
+                        }}
+                      >
+                        <span
+                          className="theme-swatch-dot"
+                          style={{ background: `linear-gradient(135deg, ${t.swatch}, ${t.secondary})` }}
+                        ></span>
+                        <span>{t.label}</span>
+                        {theme === t.id && <i className="fas fa-check" style={{ marginLeft: 'auto', color: 'var(--neon-cyan)' }}></i>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <button
+                id="headerAuthBtn"
+                className={`pwa-header-btn header-auth-btn ${user ? 'signed-in' : ''}`}
+                onClick={() => openModal('auth')}
+                title={user ? `Synced as ${user.email}` : authEnabled ? 'Login to sync across devices' : 'Guest Mode / Cloud Sync'}
+              >
+                <i className={`fas ${user ? 'fa-user-check' : 'fa-cloud'}`}></i>
+                <span className="pwa-btn-text header-auth-name">{user ? userName : 'Sync'}</span>
+              </button>
             </div>
-            <button
-              id="headerAuthBtn"
-              className={`pwa-header-btn header-auth-btn ${user ? 'signed-in' : ''}`}
-              onClick={() => openModal('auth')}
-              title={user ? `Synced as ${user.email}` : authEnabled ? 'Login to sync across devices' : 'Guest Mode / Cloud Sync'}
-            >
-              <i className={`fas ${user ? 'fa-user-check' : 'fa-cloud'}`}></i>
-              <span className="pwa-btn-text">{user ? userName : 'Sync'}</span>
-            </button>
           </div>
           <div className="nav-links">
             <button
