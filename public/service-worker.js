@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v42-fresh-index';
+const CACHE_NAME = 'melodysphere-v43-lyrics-autoscroll';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

@@ -4877,6 +4877,10 @@ body.player-active .modal-overlay.lyrics-party-overlay,
     max-height: none !important;
 }
 
+.lyrics-party-card .synced-lyrics-wrap {
+    padding: 32vh 10px;
+}
+
 .lyrics-party-card .synced-lyric-line {
     font-size: 20px;
     padding: 10px 14px;

@@ -39,6 +39,7 @@ export default function LyricsModal() {
   const [songMeta, setSongMeta] = useState({ title: '', artist: '' });
 
   const activeLineRef = useRef(null);
+  const lyricsBodyRef = useRef(null);
 
   useEffect(() => {
     if (activeModal !== 'lyrics') return;
@@ -111,10 +112,23 @@ export default function LyricsModal() {
   }, [isPlayingSameSong, syncedLines, currentTime]);
 
   useEffect(() => {
-    if (autoScroll && activeLineIndex >= 0 && activeLineRef.current) {
-      activeLineRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }, [activeLineIndex, autoScroll]);
+    if (!autoScroll || activeLineIndex < 0) return;
+    const rafId = requestAnimationFrame(() => {
+      const container = lyricsBodyRef.current;
+      const el = activeLineRef.current;
+      if (!container || !el) return;
+      const cRect = container.getBoundingClientRect();
+      const eRect = el.getBoundingClientRect();
+      const delta = (eRect.top - cRect.top) - (container.clientHeight / 2) + (eRect.height / 2);
+      const targetTop = Math.max(0, container.scrollTop + delta);
+      if (typeof container.scrollTo === 'function') {
+        container.scrollTo({ top: targetTop, behavior: 'smooth' });
+      } else {
+        container.scrollTop = targetTop;
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [activeLineIndex, autoScroll, partyMode, syncedLines.length]);
 
   const getLyricsLines = (raw) => {
     if (!raw) return ['Lyrics not available for this song.'];
@@ -201,6 +215,7 @@ export default function LyricsModal() {
         <div
           className="modal-body"
           id="lyricsBody"
+          ref={lyricsBodyRef}
           style={{ maxHeight: partyMode ? 'calc(100vh - 165px)' : '65vh', overflowY: 'auto', padding: partyMode ? '28px 24px' : '15px 20px' }}
         >
           {loading ? (
