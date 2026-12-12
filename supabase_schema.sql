@@ -38,7 +38,15 @@ create table if not exists public.listening_history (
 create index if not exists idx_listening_history_user_played
   on public.listening_history (user_id, played_at desc);
 
--- Keep direct public anon table access locked; Express backend verifies users via service_role
+-- Keep direct public anon/authenticated table access locked; Express backend accesses tables via service_role
 alter table public.user_profiles enable row level security;
 alter table public.user_libraries enable row level security;
 alter table public.listening_history enable row level security;
+
+revoke all on public.user_profiles from anon, authenticated;
+revoke all on public.user_libraries from anon, authenticated;
+revoke all on public.listening_history from anon, authenticated;
+
+grant usage on schema public to service_role;
+grant all on public.user_profiles, public.user_libraries, public.listening_history to service_role;
+grant usage, select on all sequences in schema public to service_role;
