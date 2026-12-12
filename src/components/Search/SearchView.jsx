@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { usePlayer } from '../../context/PlayerContext';
-import { useLibrary } from '../../context/LibraryContext';
+import { useLibrary, userApiFetch } from '../../context/LibraryContext';
 import { useUI } from '../../context/UIContext';
+import { useAuth } from '../../context/AuthContext';
 
 function formatNumber(num) {
   if (!num || num === 0) return '0';
@@ -75,6 +76,61 @@ export default function SearchView() {
   const { playMusic, addToQueue, currentTrack, isPlaying, pauseMusic, resumeMusic } = usePlayer();
   const { isTrackLiked, toggleTrackLike } = useLibrary();
   const { openModal, showToast, pendingArtistSearch, setPendingArtistSearch } = useUI();
+  const { user, accessToken, authReady } = useAuth();
+  const accessTokenRef = useRef(accessToken);
+  const recentSearchesRef = useRef(recentSearches);
+
+  useEffect(() => {
+    accessTokenRef.current = accessToken;
+  }, [accessToken]);
+  useEffect(() => {
+    recentSearchesRef.current = recentSearches;
+  }, [recentSearches]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    let cancelled = false;
+
+    async function syncSearches() {
+      try {
+        const res = await userApiFetch('/api/user/profile', {}, accessToken);
+        const data = await res.json().catch(() => ({}));
+        if (cancelled || !data.success || !data.profile) return;
+
+        const serverSearches = Array.isArray(data.profile.recentSearches) ? data.profile.recentSearches : [];
+        const localSearches = recentSearchesRef.current || [];
+
+        if ((user?.id && localSearches.length > 0) || (!user?.id && serverSearches.length === 0 && localSearches.length > 0)) {
+          const mergeRes = await userApiFetch(
+            '/api/user/profile',
+            {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ recentSearches: localSearches, merge: true }),
+            },
+            accessToken
+          );
+          const mergeData = await mergeRes.json().catch(() => ({}));
+          if (!cancelled && mergeData.success && Array.isArray(mergeData.profile?.recentSearches)) {
+            setRecentSearches(mergeData.profile.recentSearches);
+            try {
+              localStorage.setItem('melodysphere_recent_searches', JSON.stringify(mergeData.profile.recentSearches));
+            } catch (e) {}
+          }
+        } else if (serverSearches.length > 0 || user?.id) {
+          setRecentSearches(serverSearches);
+          try {
+            localStorage.setItem('melodysphere_recent_searches', JSON.stringify(serverSearches));
+          } catch (e) {}
+        }
+      } catch (e) {}
+    }
+
+    syncSearches();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user?.id, accessToken]);
 
   const saveRecentSearch = (term, type) => {
     const clean = (term || '').trim();
@@ -87,6 +143,15 @@ export default function SearchView() {
       try {
         localStorage.setItem('melodysphere_recent_searches', JSON.stringify(next));
       } catch (e) {}
+      userApiFetch(
+        '/api/user/profile',
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ recentSearches: next }),
+        },
+        accessTokenRef.current
+      ).catch(() => {});
       return next;
     });
   };
@@ -96,6 +161,15 @@ export default function SearchView() {
     try {
       localStorage.removeItem('melodysphere_recent_searches');
     } catch (e) {}
+    userApiFetch(
+      '/api/user/profile',
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ recentSearches: [] }),
+      },
+      accessTokenRef.current
+    ).catch(() => {});
   };
 
   const activeMicStreamRef = useRef(null);

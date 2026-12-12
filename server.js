@@ -1175,7 +1175,7 @@ function getLocalUserData(userId) {
   return { db, userLib: db.users[userId] };
 }
 
-async function resolveUserId(req) {
+async function resolveUserContext(req) {
   const authHeader = (req.headers['authorization'] || '').toString().trim();
   if (supabaseAdmin && authHeader.toLowerCase().startsWith('bearer ')) {
     const token = authHeader.slice(7).trim();
@@ -1183,7 +1183,15 @@ async function resolveUserId(req) {
       try {
         const { data, error } = await supabaseAdmin.auth.getUser(token);
         if (!error && data?.user?.id) {
-          return `sb_${data.user.id}`;
+          const u = data.user;
+          return {
+            userId: `sb_${u.id}`,
+            authUser: {
+              email: u.email || '',
+              displayName: u.user_metadata?.full_name || u.user_metadata?.name || (u.email ? u.email.split('@')[0] : ''),
+              avatarUrl: u.user_metadata?.avatar_url || u.user_metadata?.picture || ''
+            }
+          };
         }
       } catch (e) {}
     }
@@ -1191,9 +1199,15 @@ async function resolveUserId(req) {
 
   const rawId = (req.headers['x-user-id'] || req.query.userId || '').toString().trim();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
-  return safeId && safeId !== '__proto__' && safeId !== 'constructor' && safeId !== 'prototype'
+  const userId = safeId && safeId !== '__proto__' && safeId !== 'constructor' && safeId !== 'prototype'
     ? safeId
     : 'default_user';
+  return { userId, authUser: null };
+}
+
+async function resolveUserId(req) {
+  const ctx = await resolveUserContext(req);
+  return ctx.userId;
 }
 
 async function loadUserLibrary(req) {
@@ -1338,6 +1352,343 @@ app.post("/api/user/library/merge", async (req, res) => {
     }
     await saveUserLibrary(ctx);
     res.json({ success: true, cloud: ctx.useCloud, ...ctx.userLib });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Helper: normalize recent searches list
+function normalizeRecentSearches(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const clean = [];
+  for (const item of list) {
+    const term = (item?.term || '').toString().trim();
+    const type = (item?.type || 'track').toString().trim();
+    if (!term) continue;
+    const key = `${type}:${term.toLowerCase()}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      clean.push({ term, type });
+    }
+    if (clean.length >= 10) break;
+  }
+  return clean;
+}
+
+// Helper: deduplicate history items (newest first, max 15)
+function dedupeHistoryItems(items, limit = 15) {
+  if (!Array.isArray(items)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of items) {
+    const track = (item?.track || item?.title || '').toString().trim();
+    const artist = (item?.artist || '').toString().trim();
+    if (!track) continue;
+    const key = `${track.toLowerCase()}|${artist.toLowerCase()}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push({
+        id: (item?.id || item?.track_id || '').toString(),
+        track,
+        artist,
+        album: (item?.album || '').toString(),
+        image: (item?.image || '').toString(),
+        playedAt: item?.playedAt || item?.played_at || new Date().toISOString()
+      });
+    }
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+async function loadUserProfile(req) {
+  const { userId, authUser } = await resolveUserContext(req);
+  const nowIso = new Date().toISOString();
+
+  if (supabaseAdmin) {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('user_profiles')
+        .select('user_id, email, display_name, avatar_url, eq_preset, last_track, recent_searches, created_at, last_active_at')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (!error) {
+        if (data) {
+          const profile = {
+            userId,
+            email: data.email || authUser?.email || '',
+            displayName: data.display_name || authUser?.displayName || '',
+            avatarUrl: data.avatar_url || authUser?.avatarUrl || '',
+            eqPreset: data.eq_preset || 'normal',
+            lastTrack: data.last_track || null,
+            recentSearches: normalizeRecentSearches(data.recent_searches),
+            createdAt: data.created_at,
+            lastActiveAt: data.last_active_at || nowIso
+          };
+          // Keep authenticated metadata fresh if newly available
+          if (authUser && (!data.email || !data.display_name || (!data.avatar_url && authUser.avatarUrl))) {
+            await supabaseAdmin.from('user_profiles').upsert({
+              user_id: userId,
+              email: profile.email || null,
+              display_name: profile.displayName || null,
+              avatar_url: profile.avatarUrl || null,
+              last_active_at: nowIso
+            });
+          }
+          return { userId, useCloud: true, profile };
+        }
+
+        const freshProfile = {
+          userId,
+          email: authUser?.email || '',
+          displayName: authUser?.displayName || '',
+          avatarUrl: authUser?.avatarUrl || '',
+          eqPreset: 'normal',
+          lastTrack: null,
+          recentSearches: [],
+          createdAt: nowIso,
+          lastActiveAt: nowIso
+        };
+        await supabaseAdmin.from('user_profiles').upsert({
+          user_id: userId,
+          email: freshProfile.email || null,
+          display_name: freshProfile.displayName || null,
+          avatar_url: freshProfile.avatarUrl || null,
+          eq_preset: freshProfile.eqPreset,
+          last_track: null,
+          recent_searches: [],
+          created_at: nowIso,
+          last_active_at: nowIso
+        });
+        return { userId, useCloud: true, profile: freshProfile };
+      }
+      console.warn('Supabase profile read fallback to local JSON:', error.message);
+    } catch (e) {
+      console.warn('Supabase profile load error, using local fallback:', e.message);
+    }
+  }
+
+  const { db, userLib } = getLocalUserData(userId);
+  if (!userLib.profile) {
+    userLib.profile = {
+      userId,
+      email: authUser?.email || '',
+      displayName: authUser?.displayName || '',
+      avatarUrl: authUser?.avatarUrl || '',
+      eqPreset: 'normal',
+      lastTrack: null,
+      recentSearches: [],
+      createdAt: nowIso,
+      lastActiveAt: nowIso
+    };
+    writeDB(db);
+  }
+  return { userId, useCloud: false, db, userLib, profile: userLib.profile };
+}
+
+async function saveUserProfile(ctx, updates = {}) {
+  const nowIso = new Date().toISOString();
+  const prev = ctx.profile || {};
+  const next = {
+    ...prev,
+    email: updates.email !== undefined ? updates.email : prev.email,
+    displayName: updates.displayName !== undefined ? updates.displayName : prev.displayName,
+    avatarUrl: updates.avatarUrl !== undefined ? updates.avatarUrl : prev.avatarUrl,
+    eqPreset: updates.eqPreset !== undefined ? String(updates.eqPreset || 'normal') : (prev.eqPreset || 'normal'),
+    lastTrack: updates.lastTrack !== undefined ? updates.lastTrack : (prev.lastTrack || null),
+    recentSearches: updates.recentSearches !== undefined
+      ? normalizeRecentSearches(updates.recentSearches)
+      : normalizeRecentSearches(prev.recentSearches),
+    lastActiveAt: nowIso
+  };
+
+  if (ctx.useCloud && supabaseAdmin) {
+    const { error } = await supabaseAdmin.from('user_profiles').upsert({
+      user_id: ctx.userId,
+      email: next.email || null,
+      display_name: next.displayName || null,
+      avatar_url: next.avatarUrl || null,
+      eq_preset: next.eqPreset,
+      last_track: next.lastTrack,
+      recent_searches: next.recentSearches,
+      last_active_at: nowIso
+    });
+    if (!error) return next;
+    console.warn('Supabase profile save error:', error.message);
+  }
+
+  const target = ctx.db ? ctx : getLocalUserData(ctx.userId);
+  target.userLib.profile = next;
+  writeDB(target.db);
+  return next;
+}
+
+// Get user profile & cross-device settings (EQ, last track, recent searches)
+app.get("/api/user/profile", async (req, res) => {
+  try {
+    const ctx = await loadUserProfile(req);
+    res.json({ success: true, cloud: ctx.useCloud, profile: ctx.profile });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Update or merge user profile & settings
+app.all(["/api/user/profile"], async (req, res, next) => {
+  if (req.method !== "PUT" && req.method !== "POST") return next();
+  try {
+    const body = req.body || {};
+    const ctx = await loadUserProfile(req);
+    const updates = {};
+
+    if (typeof body.eqPreset === 'string' && body.eqPreset.trim()) {
+      updates.eqPreset = body.eqPreset.trim();
+    }
+    if (body.lastTrack !== undefined) {
+      if (body.merge && ctx.profile.lastTrack) {
+        updates.lastTrack = ctx.profile.lastTrack;
+      } else {
+        updates.lastTrack = body.lastTrack && body.lastTrack.track ? body.lastTrack : null;
+      }
+    }
+    if (Array.isArray(body.recentSearches)) {
+      if (body.merge) {
+        updates.recentSearches = normalizeRecentSearches([
+          ...(ctx.profile.recentSearches || []),
+          ...body.recentSearches
+        ]);
+      } else {
+        updates.recentSearches = normalizeRecentSearches(body.recentSearches);
+      }
+    }
+    if (typeof body.displayName === 'string' && body.displayName.trim()) {
+      updates.displayName = body.displayName.trim().slice(0, 80);
+    }
+
+    const saved = await saveUserProfile(ctx, updates);
+    res.json({ success: true, cloud: ctx.useCloud, profile: saved });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Get synced recently played listening history
+app.get("/api/user/history", async (req, res) => {
+  try {
+    const { userId } = await resolveUserContext(req);
+    if (supabaseAdmin) {
+      try {
+        const { data, error } = await supabaseAdmin
+          .from('listening_history')
+          .select('id, track_id, title, artist, album, image, played_at')
+          .eq('user_id', userId)
+          .order('played_at', { ascending: false })
+          .limit(60);
+
+        if (!error) {
+          return res.json({ success: true, cloud: true, history: dedupeHistoryItems(data || [], 15) });
+        }
+        console.warn('Supabase history read fallback to local JSON:', error.message);
+      } catch (e) {
+        console.warn('Supabase history load error:', e.message);
+      }
+    }
+
+    const { userLib } = getLocalUserData(userId);
+    res.json({
+      success: true,
+      cloud: false,
+      history: dedupeHistoryItems(userLib.listeningHistory || [], 15)
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Record one track play or merge local history batch
+app.post("/api/user/history", async (req, res) => {
+  try {
+    const { userId } = await resolveUserContext(req);
+    const body = req.body || {};
+    const incoming = Array.isArray(body.items) ? body.items : (body.track || body.title ? [body] : []);
+    const validItems = incoming
+      .map((item) => ({
+        id: (item?.id || item?.track_id || '').toString(),
+        track: (item?.track || item?.title || '').toString().trim(),
+        artist: (item?.artist || '').toString().trim(),
+        album: (item?.album || '').toString().trim(),
+        image: (item?.image || '').toString().trim(),
+        playedAt: item?.playedAt || item?.played_at || new Date().toISOString()
+      }))
+      .filter((item) => Boolean(item.track));
+
+    if (!validItems.length) {
+      return res.status(400).json({ success: false, error: "No track provided" });
+    }
+
+    if (supabaseAdmin) {
+      try {
+        const rows = validItems.slice(0, 15).map((item, idx) => ({
+          user_id: userId,
+          track_id: item.id || null,
+          title: item.track,
+          artist: item.artist || null,
+          album: item.album || null,
+          image: item.image || null,
+          played_at: body.items
+            ? new Date(Date.now() - idx * 1000).toISOString()
+            : new Date().toISOString()
+        }));
+
+        const { error: insertErr } = await supabaseAdmin.from('listening_history').insert(rows);
+        if (!insertErr) {
+          const { data } = await supabaseAdmin
+            .from('listening_history')
+            .select('id, track_id, title, artist, album, image, played_at')
+            .eq('user_id', userId)
+            .order('played_at', { ascending: false })
+            .limit(60);
+
+          return res.json({ success: true, cloud: true, history: dedupeHistoryItems(data || [], 15) });
+        }
+        console.warn('Supabase history insert fallback:', insertErr.message);
+      } catch (e) {
+        console.warn('Supabase history post error:', e.message);
+      }
+    }
+
+    const { db, userLib } = getLocalUserData(userId);
+    const merged = dedupeHistoryItems([...validItems, ...(userLib.listeningHistory || [])], 15);
+    userLib.listeningHistory = merged;
+    writeDB(db);
+    res.json({ success: true, cloud: false, history: merged });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Clear listening history
+app.delete("/api/user/history", async (req, res) => {
+  try {
+    const { userId } = await resolveUserContext(req);
+    if (supabaseAdmin) {
+      try {
+        const { error } = await supabaseAdmin
+          .from('listening_history')
+          .delete()
+          .eq('user_id', userId);
+        if (!error) {
+          return res.json({ success: true, cloud: true, history: [] });
+        }
+      } catch (e) {}
+    }
+
+    const { db, userLib } = getLocalUserData(userId);
+    userLib.listeningHistory = [];
+    writeDB(db);
+    res.json({ success: true, cloud: false, history: [] });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

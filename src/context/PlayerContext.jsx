@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { useUI } from './UIContext';
+import { useAuth } from './AuthContext';
+import { userApiFetch } from './LibraryContext';
 
 const PlayerContext = createContext();
 
@@ -35,6 +37,7 @@ export { EQ_PRESETS };
 
 export function PlayerProvider({ children }) {
   const { showToast } = useUI();
+  const { user, accessToken, authReady } = useAuth();
   const initialLastTrack = useRef(loadSavedLastTrack());
   const [currentTrack, setCurrentTrack] = useState(() => initialLastTrack.current); // { track, artist, image, id }
   const [isPlaying, setIsPlaying] = useState(false);
@@ -69,6 +72,9 @@ export function PlayerProvider({ children }) {
   const volumeRef = useRef(100);
   const lastVolumeRef = useRef(100);
   const isMutedRef = useRef(false);
+  const accessTokenRef = useRef(accessToken);
+  const isPlayingRef = useRef(false);
+  const recentlyPlayedRef = useRef(recentlyPlayed);
 
   // Sync refs to prevent stale closures in event listeners
   const playlistQueueRef = useRef([]);
@@ -108,6 +114,129 @@ export function PlayerProvider({ children }) {
   useEffect(() => {
     isMutedRef.current = isMuted;
   }, [isMuted]);
+  useEffect(() => {
+    accessTokenRef.current = accessToken;
+  }, [accessToken]);
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
+  useEffect(() => {
+    recentlyPlayedRef.current = recentlyPlayed;
+  }, [recentlyPlayed]);
+
+  const setEqPreset = useCallback((preset) => {
+    const clean = EQ_PRESETS[preset] ? preset : 'normal';
+    setEqPresetState(clean);
+    userApiFetch(
+      '/api/user/profile',
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eqPreset: clean }),
+      },
+      accessTokenRef.current
+    ).catch(() => {});
+  }, []);
+
+  // Sync user profile (EQ preset, last track) & listening history across Guest/Supabase accounts
+  useEffect(() => {
+    if (!authReady) return;
+    let cancelled = false;
+
+    async function syncPlayerState() {
+      try {
+        const [profRes, histRes] = await Promise.all([
+          userApiFetch('/api/user/profile', {}, accessToken),
+          userApiFetch('/api/user/history', {}, accessToken),
+        ]);
+        if (cancelled) return;
+
+        const profData = await profRes.json().catch(() => ({}));
+        if (!cancelled && profData.success && profData.profile) {
+          const p = profData.profile;
+          if (p.eqPreset && EQ_PRESETS[p.eqPreset]) {
+            if (user?.id || p.eqPreset !== 'normal') {
+              setEqPresetState(p.eqPreset);
+            } else if (eqPresetRef.current && eqPresetRef.current !== 'normal') {
+              userApiFetch(
+                '/api/user/profile',
+                {
+                  method: 'PUT',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ eqPreset: eqPresetRef.current }),
+                },
+                accessToken
+              ).catch(() => {});
+            }
+          }
+
+          if (p.lastTrack && p.lastTrack.track) {
+            if (user?.id && !isPlayingRef.current) {
+              setCurrentTrack(p.lastTrack);
+              setPlaylistQueue((prev) => (prev && prev.length > 0 ? prev : [p.lastTrack]));
+              setCurrentTrackIndex((prev) => (prev >= 0 ? prev : 0));
+              setIsPlayerVisible(true);
+              try {
+                localStorage.setItem('melodysphere_last_track', JSON.stringify(p.lastTrack));
+              } catch (e) {}
+            }
+          } else if (initialLastTrack.current && initialLastTrack.current.track) {
+            userApiFetch(
+              '/api/user/profile',
+              {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ lastTrack: initialLastTrack.current, merge: true }),
+              },
+              accessToken
+            ).catch(() => {});
+          }
+        }
+
+        const histData = await histRes.json().catch(() => ({}));
+        if (!cancelled && histData.success && Array.isArray(histData.history)) {
+          const serverHist = histData.history;
+          const localHist = recentlyPlayedRef.current || [];
+
+          const missingLocal = localHist.filter((l) => {
+            const lt = (l?.track || '').toLowerCase().trim();
+            const la = (l?.artist || '').toLowerCase().trim();
+            return lt && !serverHist.some((s) => (s?.track || '').toLowerCase().trim() === lt && (s?.artist || '').toLowerCase().trim() === la);
+          });
+
+          if ((user?.id && missingLocal.length > 0) || (!user?.id && serverHist.length === 0 && localHist.length > 0)) {
+            const toUpload = user?.id ? missingLocal : localHist;
+            const mergeRes = await userApiFetch(
+              '/api/user/history',
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ items: toUpload }),
+              },
+              accessToken
+            );
+            const mergeData = await mergeRes.json().catch(() => ({}));
+            if (!cancelled && mergeData.success && Array.isArray(mergeData.history)) {
+              setRecentlyPlayed(mergeData.history);
+              try {
+                localStorage.setItem('melodysphere_recently_played', JSON.stringify(mergeData.history));
+              } catch (e) {}
+            }
+          } else if (serverHist.length > 0 || user?.id) {
+            setRecentlyPlayed(serverHist);
+            try {
+              localStorage.setItem('melodysphere_recently_played', JSON.stringify(serverHist));
+            } catch (e) {}
+          }
+        }
+      } catch (e) {}
+    }
+
+    syncPlayerState();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user?.id, accessToken]);
   useEffect(() => {
     eqPresetRef.current = eqPreset;
     localStorage.setItem('melodysphere_eq', eqPreset);
@@ -181,12 +310,33 @@ export function PlayerProvider({ children }) {
     const item = {
       track: meta.track,
       artist: meta.artist || '',
+      album: meta.album || '',
       image: meta.image || '',
       id: meta.id || '',
     };
     try {
       localStorage.setItem('melodysphere_last_track', JSON.stringify(item));
     } catch (e) {}
+
+    userApiFetch(
+      '/api/user/history',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(item),
+      },
+      accessTokenRef.current
+    ).catch(() => {});
+
+    userApiFetch(
+      '/api/user/profile',
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lastTrack: item }),
+      },
+      accessTokenRef.current
+    ).catch(() => {});
 
     setRecentlyPlayed((prev) => {
       const tLow = item.track.toLowerCase().trim();
@@ -209,6 +359,7 @@ export function PlayerProvider({ children }) {
     try {
       localStorage.removeItem('melodysphere_recently_played');
     } catch (e) {}
+    userApiFetch('/api/user/history', { method: 'DELETE' }, accessTokenRef.current).catch(() => {});
   }, []);
 
   // Keep body class synced with player visibility so modals and bottom-sheets adapt
@@ -993,7 +1144,7 @@ export function PlayerProvider({ children }) {
         recentlyPlayed,
         clearRecentlyPlayed,
         eqPreset,
-        setEqPreset: setEqPresetState,
+        setEqPreset,
         playbackRate,
         setPlaybackRate: setPlaybackRateState,
         startSleepTimer,
