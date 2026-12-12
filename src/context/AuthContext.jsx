@@ -6,11 +6,14 @@ const AuthContext = createContext();
 export function AuthProvider({ children }) {
   const [authEnabled, setAuthEnabled] = useState(false);
   const [cloudDbEnabled, setCloudDbEnabled] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState(null);
   const [session, setSession] = useState(null);
+  const [authCallbackError, setAuthCallbackError] = useState('');
 
   const supabaseRef = useRef(null);
+  const configRef = useRef({ url: '', anonKey: '' });
 
   useEffect(() => {
     let subscription = null;
@@ -18,24 +21,72 @@ export function AuthProvider({ children }) {
 
     async function initAuth() {
       try {
+        // Read any OAuth redirect errors from URL before Supabase strips/reloads
+        try {
+          const searchParams = new URLSearchParams(window.location.search);
+          const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+          const errDesc = searchParams.get('error_description') || hashParams.get('error_description');
+          if (errDesc) {
+            setAuthCallbackError(errDesc.replace(/\+/g, ' '));
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        } catch (e) {}
+
         const res = await fetch('/api/auth/config');
         const cfg = await res.json();
         if (!mounted) return;
         setCloudDbEnabled(Boolean(cfg.cloudDb));
 
         if (cfg.success && cfg.enabled && cfg.url && cfg.anonKey) {
-          const client = createClient(cfg.url, cfg.anonKey);
+          configRef.current = { url: cfg.url, anonKey: cfg.anonKey };
+          const client = createClient(cfg.url, cfg.anonKey, {
+            auth: {
+              detectSessionInUrl: true,
+              persistSession: true,
+              autoRefreshToken: true,
+              flowType: 'pkce',
+            },
+          });
           supabaseRef.current = client;
           setAuthEnabled(true);
+
+          // Check whether Google OAuth provider is enabled in Supabase project settings
+          fetch(`${cfg.url}/auth/v1/settings`, {
+            headers: { apikey: cfg.anonKey },
+          })
+            .then((r) => r.json())
+            .then((settings) => {
+              if (mounted && settings?.external) {
+                setGoogleEnabled(Boolean(settings.external.google));
+              }
+            })
+            .catch(() => {});
 
           const { data: sessionData } = await client.auth.getSession();
           if (!mounted) return;
           setSession(sessionData?.session || null);
           setUser(sessionData?.session?.user || null);
 
-          const { data: subData } = client.auth.onAuthStateChange((_event, nextSession) => {
+          // Clean PKCE ?code=... or #access_token=... after session is restored
+          if (
+            window.location.search.includes('code=') ||
+            window.location.hash.includes('access_token=')
+          ) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+
+          const { data: subData } = client.auth.onAuthStateChange((event, nextSession) => {
             setSession(nextSession || null);
             setUser(nextSession?.user || null);
+            if (event === 'SIGNED_IN') {
+              setAuthCallbackError('');
+              if (
+                window.location.search.includes('code=') ||
+                window.location.hash.includes('access_token=')
+              ) {
+                window.history.replaceState({}, document.title, window.location.pathname);
+              }
+            }
           });
           subscription = subData?.subscription || null;
         }
@@ -84,13 +135,34 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signInWithGoogle = useCallback(async () => {
-    if (!supabaseRef.current) {
+    if (!supabaseRef.current || !configRef.current.url) {
       return { success: false, error: 'Supabase login is not configured yet.' };
     }
+
+    // Preflight check so users are never redirected to a raw JSON "Unsupported provider" error page
+    try {
+      const settingsRes = await fetch(`${configRef.current.url}/auth/v1/settings`, {
+        headers: { apikey: configRef.current.anonKey },
+      });
+      const settings = await settingsRes.json();
+      const isGoogleOn = Boolean(settings?.external?.google);
+      setGoogleEnabled(isGoogleOn);
+      if (!isGoogleOn) {
+        return {
+          success: false,
+          error: 'Google Login is disabled in Supabase. Enable it in Authentication -> Providers -> Google (or use Email Login).',
+        };
+      }
+    } catch (e) {}
+
     const { error } = await supabaseRef.current.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: window.location.origin,
+        queryParams: {
+          access_type: 'offline',
+          prompt: 'select_account',
+        },
       },
     });
     if (error) return { success: false, error: error.message };
@@ -110,7 +182,9 @@ export function AuthProvider({ children }) {
       value={{
         authEnabled,
         cloudDbEnabled,
+        googleEnabled,
         authReady,
+        authCallbackError,
         user,
         session,
         accessToken: session?.access_token || '',

@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 
 export default function AuthModal() {
   const { activeModal, closeModal, showToast } = useUI();
-  const { authEnabled, cloudDbEnabled, user, signInWithEmail, signUpWithEmail, signInWithGoogle, signOut } = useAuth();
+  const { authEnabled, cloudDbEnabled, googleEnabled, authCallbackError, user, signInWithEmail, signUpWithEmail, signInWithGoogle, signOut } = useAuth();
 
   const [mode, setMode] = useState('login'); // 'login' | 'signup'
   const [name, setName] = useState('');
@@ -115,6 +115,21 @@ export default function AuthModal() {
                 Optional: Sign in to sync your Liked Songs & Playlists across Phone & Laptop (or continue as Guest).
               </p>
 
+              {authCallbackError && (
+                <div style={{
+                  background: 'rgba(255, 75, 110, 0.14)',
+                  border: '1px solid rgba(255, 75, 110, 0.4)',
+                  color: '#ff9eb2',
+                  fontSize: '12px',
+                  borderRadius: '10px',
+                  padding: '8px 12px',
+                  marginBottom: '12px'
+                }}>
+                  <i className="fas fa-exclamation-triangle" style={{ marginRight: '6px' }}></i>
+                  {authCallbackError}
+                </div>
+              )}
+
               <div className="auth-mode-tabs">
                 <button
                   type="button"
@@ -133,7 +148,12 @@ export default function AuthModal() {
               </div>
 
               <button type="button" className="auth-google-btn" onClick={handleGoogle} disabled={loading}>
-                <i className="fab fa-google"></i> Continue with Google
+                <i className="fab fa-google"></i> {loading ? 'Connecting...' : 'Continue with Google'}
+                {!googleEnabled && (
+                  <span style={{ fontSize: '10px', opacity: 0.7, marginLeft: '6px', padding: '2px 6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)' }}>
+                    Setup needed
+                  </span>
+                )}
               </button>
 
               <div className="auth-divider">
