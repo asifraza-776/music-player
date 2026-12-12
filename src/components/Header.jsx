@@ -1,8 +1,12 @@
 import React from 'react';
 import { useUI } from '../context/UIContext';
+import { useAuth } from '../context/AuthContext';
 
 export default function Header() {
-  const { currentView, setCurrentView, canInstallPWA, installPWA } = useUI();
+  const { currentView, setCurrentView, canInstallPWA, installPWA, openModal } = useUI();
+  const { user, authEnabled } = useAuth();
+
+  const userName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || '';
 
   return (
     <div className="navbar">
@@ -20,6 +24,15 @@ export default function Header() {
                 <i className="fas fa-download"></i> <span className="pwa-btn-text">Install App</span>
               </button>
             )}
+            <button
+              id="headerAuthBtn"
+              className={`pwa-header-btn header-auth-btn ${user ? 'signed-in' : ''}`}
+              onClick={() => openModal('auth')}
+              title={user ? `Synced as ${user.email}` : authEnabled ? 'Login to sync across devices' : 'Guest Mode / Cloud Sync'}
+            >
+              <i className={`fas ${user ? 'fa-user-check' : 'fa-cloud'}`}></i>
+              <span className="pwa-btn-text">{user ? userName : 'Sync'}</span>
+            </button>
           </div>
           <div className="nav-links">
             <button

@@ -2,6 +2,7 @@ const express = require("express");
 const path = require("path");
 const os = require("os");
 const fs = require("fs");
+const { createClient } = require("@supabase/supabase-js");
 require("dotenv").config();
 
 // Protect server from crashing on external network ECONNRESET / aborted fetches
@@ -13,6 +14,34 @@ process.on('unhandledRejection', (reason) => {
 });
 
 const app = express();
+
+// Optional Supabase Cloud DB + Auth (falls back cleanly to local database.json when not configured)
+const SUPABASE_URL = (process.env.SUPABASE_URL || "").trim();
+const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || "").trim();
+const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+const supabaseAdmin =
+  SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
+    ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+        auth: { autoRefreshToken: false, persistSession: false }
+      })
+    : null;
+
+if (supabaseAdmin) {
+  console.log("☁️ Supabase Cloud DB enabled");
+} else {
+  console.log("💾 Using local JSON database (set SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY for Cloud Sync)");
+}
+
+// Timeout-safe fetch wrapper to prevent Vercel 10s serverless timeouts on slow upstream APIs
+async function fetchWithTimeout(url, options = {}, timeoutMs = 5500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 // Database initialization (supports local and Vercel serverless /tmp writable storage)
 const dataDir = process.env.VERCEL
@@ -499,7 +528,7 @@ app.get("/api/track/search", async (req, res) => {
 
     async function querySaavnTracks(q) {
       const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=30&q=${encodeURIComponent(q)}`;
-      const response = await fetch(searchUrl, { headers: SAAVN_HEADERS });
+      const response = await fetchWithTimeout(searchUrl, { headers: SAAVN_HEADERS }, 5000);
       const data = await response.json();
       return data.results || [];
     }
@@ -667,9 +696,9 @@ app.get("/api/yt/search", async (req, res) => {
     const query = req.query.q;
     if (!query) return res.status(400).json({ error: "Missing query" });
     const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
-    const response = await fetch(searchUrl, {
+    const response = await fetchWithTimeout(searchUrl, {
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36" }
-    });
+    }, 5000);
     const html = await response.text();
     const match = html.match(/"videoId":"([a-zA-Z0-9_-]{11})"/);
     const videoId = match ? match[1] : null;
@@ -693,11 +722,11 @@ app.get("/api/saavn/search", async (req, res) => {
 
     async function fetchFromSaavn(q) {
       const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=20&q=${encodeURIComponent(q)}`;
-      const searchRes = await fetch(searchUrl, {
+      const searchRes = await fetchWithTimeout(searchUrl, {
         headers: {
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         }
-      });
+      }, 5000);
       return await searchRes.json();
     }
 
@@ -768,11 +797,11 @@ app.get("/api/saavn/search", async (req, res) => {
 
     // Generate Auth Token for direct 320kbps CDN URL
     const tokenUrl = `https://www.jiosaavn.com/api.php?__call=song.generateAuthToken&url=${encodeURIComponent(encUrl)}&bitrate=320&api_version=4&_format=json&ctx=web6dot0&_marker=0`;
-    const tokenRes = await fetch(tokenUrl, {
+    const tokenRes = await fetchWithTimeout(tokenUrl, {
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
       }
-    });
+    }, 5000);
     const tokenData = await tokenRes.json();
 
     if (!tokenData.auth_url) {
@@ -1118,16 +1147,21 @@ app.get(["/api/saavn/download", "/api/download"], async (req, res) => {
 // 💾 DATABASE & USER LIBRARY REST ROUTES
 // ==========================================
 
-// Helper to isolate library data per user / device safely
-function getUserData(req) {
-  const rawId = (req.headers['x-user-id'] || req.query.userId || '').toString().trim();
-  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
-  const userId = safeId && safeId !== '__proto__' && safeId !== 'constructor' && safeId !== 'prototype'
-    ? safeId
-    : 'default_user';
+// Public Supabase Auth configuration for frontend (never exposes SERVICE_ROLE_KEY)
+app.get("/api/auth/config", (req, res) => {
+  res.json({
+    success: true,
+    enabled: Boolean(SUPABASE_URL && SUPABASE_ANON_KEY),
+    cloudDb: Boolean(supabaseAdmin),
+    url: SUPABASE_URL && SUPABASE_ANON_KEY ? SUPABASE_URL : "",
+    anonKey: SUPABASE_URL && SUPABASE_ANON_KEY ? SUPABASE_ANON_KEY : ""
+  });
+});
+
+function getLocalUserData(userId) {
   const db = readDB();
   if (!db.users || typeof db.users !== 'object') db.users = {};
-  
+
   if (!Object.prototype.hasOwnProperty.call(db.users, userId)) {
     db.users[userId] = {
       likedTracks: (userId === 'default_user' && Array.isArray(db.likedTracks)) ? [...db.likedTracks] : [],
@@ -1137,140 +1171,327 @@ function getUserData(req) {
     };
     writeDB(db);
   }
-  
-  const userLib = db.users[userId];
-  return { db, userLib, userId };
+
+  return { db, userLib: db.users[userId] };
+}
+
+async function resolveUserId(req) {
+  const authHeader = (req.headers['authorization'] || '').toString().trim();
+  if (supabaseAdmin && authHeader.toLowerCase().startsWith('bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token) {
+      try {
+        const { data, error } = await supabaseAdmin.auth.getUser(token);
+        if (!error && data?.user?.id) {
+          return `sb_${data.user.id}`;
+        }
+      } catch (e) {}
+    }
+  }
+
+  const rawId = (req.headers['x-user-id'] || req.query.userId || '').toString().trim();
+  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  return safeId && safeId !== '__proto__' && safeId !== 'constructor' && safeId !== 'prototype'
+    ? safeId
+    : 'default_user';
+}
+
+async function loadUserLibrary(req) {
+  const userId = await resolveUserId(req);
+
+  if (supabaseAdmin) {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('user_libraries')
+        .select('liked_tracks, liked_albums, liked_playlists, custom_playlists')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (!error) {
+        if (data) {
+          return {
+            userId,
+            useCloud: true,
+            userLib: {
+              likedTracks: Array.isArray(data.liked_tracks) ? data.liked_tracks : [],
+              likedAlbums: Array.isArray(data.liked_albums) ? data.liked_albums : [],
+              likedPlaylists: Array.isArray(data.liked_playlists) ? data.liked_playlists : [],
+              customPlaylists: Array.isArray(data.custom_playlists) ? data.custom_playlists : []
+            }
+          };
+        }
+
+        const emptyLib = { likedTracks: [], likedAlbums: [], likedPlaylists: [], customPlaylists: [] };
+        await supabaseAdmin.from('user_libraries').upsert({
+          user_id: userId,
+          liked_tracks: emptyLib.likedTracks,
+          liked_albums: emptyLib.likedAlbums,
+          liked_playlists: emptyLib.likedPlaylists,
+          custom_playlists: emptyLib.customPlaylists,
+          updated_at: new Date().toISOString()
+        });
+        return { userId, useCloud: true, userLib: emptyLib };
+      }
+      console.warn('Supabase read fallback to local JSON:', error.message);
+    } catch (e) {
+      console.warn('Supabase load error, using local fallback:', e.message);
+    }
+  }
+
+  const { db, userLib } = getLocalUserData(userId);
+  return { userId, useCloud: false, db, userLib };
+}
+
+async function saveUserLibrary(ctx) {
+  if (ctx.useCloud && supabaseAdmin) {
+    const { error } = await supabaseAdmin.from('user_libraries').upsert({
+      user_id: ctx.userId,
+      liked_tracks: ctx.userLib.likedTracks || [],
+      liked_albums: ctx.userLib.likedAlbums || [],
+      liked_playlists: ctx.userLib.likedPlaylists || [],
+      custom_playlists: ctx.userLib.customPlaylists || [],
+      updated_at: new Date().toISOString()
+    });
+    if (!error) return true;
+    console.warn('Supabase save error:', error.message);
+  }
+  if (ctx.db) {
+    return writeDB(ctx.db);
+  }
+  const { db } = getLocalUserData(ctx.userId);
+  db.users[ctx.userId] = ctx.userLib;
+  return writeDB(db);
+}
+
+function mergeLibraryItems(cloudLib, guestLib) {
+  const merged = {
+    likedTracks: [...(cloudLib.likedTracks || [])],
+    likedAlbums: [...(cloudLib.likedAlbums || [])],
+    likedPlaylists: [...(cloudLib.likedPlaylists || [])],
+    customPlaylists: [...(cloudLib.customPlaylists || [])]
+  };
+
+  for (const t of (guestLib.likedTracks || [])) {
+    const iTrack = (t?.track || t?.title || '').toString().toLowerCase().trim();
+    const iArtist = (t?.artist || t?.singers || '').toString().toLowerCase().trim();
+    if (!iTrack) continue;
+    const exists = merged.likedTracks.some(x => {
+      const xt = (x?.track || x?.title || '').toString().toLowerCase().trim();
+      const xa = (x?.artist || x?.singers || '').toString().toLowerCase().trim();
+      return xt === iTrack && (!iArtist || !xa || xa === iArtist);
+    });
+    if (!exists) merged.likedTracks.push(t);
+  }
+
+  for (const a of (guestLib.likedAlbums || [])) {
+    const iTitle = (a?.title || a?.name || '').toString().toLowerCase().trim();
+    if (!iTitle && !a?.id) continue;
+    const exists = merged.likedAlbums.some(x => (a?.id && x?.id && x.id === a.id) || (iTitle && (x?.title || '').toLowerCase().trim() === iTitle));
+    if (!exists) merged.likedAlbums.push(a);
+  }
+
+  for (const p of (guestLib.likedPlaylists || [])) {
+    const iTitle = (p?.title || p?.name || '').toString().toLowerCase().trim();
+    if (!iTitle && !p?.id) continue;
+    const exists = merged.likedPlaylists.some(x => (p?.id && x?.id && x.id === p.id) || (iTitle && (x?.title || '').toLowerCase().trim() === iTitle));
+    if (!exists) merged.likedPlaylists.push(p);
+  }
+
+  for (const pl of (guestLib.customPlaylists || [])) {
+    if (!pl?.name) continue;
+    const plName = pl.name.toLowerCase().trim();
+    const existingPl = merged.customPlaylists.find(x => x.id === pl.id || (x.name || '').toLowerCase().trim() === plName);
+    if (!existingPl) {
+      merged.customPlaylists.push(pl);
+    } else if (Array.isArray(pl.tracks)) {
+      if (!existingPl.tracks) existingPl.tracks = [];
+      for (const tr of pl.tracks) {
+        const tt = (tr?.track || tr?.title || '').toLowerCase().trim();
+        if (tt && !existingPl.tracks.some(et => (et?.track || et?.title || '').toLowerCase().trim() === tt)) {
+          existingPl.tracks.push(tr);
+        }
+      }
+    }
+  }
+
+  return merged;
 }
 
 // Get entire library for this user (Liked tracks, albums, playlists & custom playlists)
-app.get("/api/user/library", (req, res) => {
-  const { userLib } = getUserData(req);
-  res.json({ success: true, ...userLib });
+app.get("/api/user/library", async (req, res) => {
+  try {
+    const ctx = await loadUserLibrary(req);
+    res.json({ success: true, cloud: ctx.useCloud, ...ctx.userLib });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Merge local/guest library into cloud account (on login or Vercel cold recovery)
+app.post("/api/user/library/merge", async (req, res) => {
+  try {
+    const guestLib = req.body || {};
+    const ctx = await loadUserLibrary(req);
+    ctx.userLib = mergeLibraryItems(ctx.userLib, guestLib);
+    if (!ctx.useCloud && ctx.db) {
+      ctx.db.users[ctx.userId] = ctx.userLib;
+    }
+    await saveUserLibrary(ctx);
+    res.json({ success: true, cloud: ctx.useCloud, ...ctx.userLib });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 // Toggle Like (track, album, or playlist) per user
-app.post("/api/user/library/like", (req, res) => {
-  const { type, item } = req.body;
-  if (!type || !item) return res.status(400).json({ success: false, error: "Missing type or item" });
+app.post("/api/user/library/like", async (req, res) => {
+  try {
+    const { type, item } = req.body;
+    if (!type || !item) return res.status(400).json({ success: false, error: "Missing type or item" });
 
-  const { db, userLib } = getUserData(req);
-  let liked = false;
+    const ctx = await loadUserLibrary(req);
+    const userLib = ctx.userLib;
+    let liked = false;
 
-  if (type === "track") {
-    if (!userLib.likedTracks) userLib.likedTracks = [];
-    const iTrack = (item.track || item.title || '').toString().toLowerCase().trim();
-    const iArtist = (item.artist || item.singers || '').toString().toLowerCase().trim();
-    const idx = userLib.likedTracks.findIndex(t => {
+    if (type === "track") {
+      if (!userLib.likedTracks) userLib.likedTracks = [];
+      const iTrack = (item.track || item.title || '').toString().toLowerCase().trim();
+      const iArtist = (item.artist || item.singers || '').toString().toLowerCase().trim();
+      const idx = userLib.likedTracks.findIndex(t => {
+        const tTrack = (t?.track || t?.title || '').toString().toLowerCase().trim();
+        const tArtist = (t?.artist || t?.singers || '').toString().toLowerCase().trim();
+        return tTrack === iTrack && (!iArtist || !tArtist || tArtist === iArtist);
+      });
+      if (idx > -1) {
+        userLib.likedTracks.splice(idx, 1);
+        liked = false;
+      } else {
+        userLib.likedTracks.unshift({ track: item.track || item.title || "Track", artist: item.artist || item.singers || "Unknown Artist", image: item.image || "", id: item.id || "" });
+        liked = true;
+      }
+    } else if (type === "album") {
+      if (!userLib.likedAlbums) userLib.likedAlbums = [];
+      const iTitle = (item.title || item.name || '').toString().toLowerCase().trim();
+      const idx = userLib.likedAlbums.findIndex(a => (a?.id && item.id && a.id === item.id) || (a?.title && iTitle && a.title.toString().toLowerCase().trim() === iTitle));
+      if (idx > -1) {
+        userLib.likedAlbums.splice(idx, 1);
+        liked = false;
+      } else {
+        userLib.likedAlbums.unshift({ id: item.id, title: item.title, artist: item.artist, image: item.image, songCount: item.songCount });
+        liked = true;
+      }
+    } else if (type === "playlist") {
+      if (!userLib.likedPlaylists) userLib.likedPlaylists = [];
+      const iTitle = (item.title || item.name || '').toString().toLowerCase().trim();
+      const idx = userLib.likedPlaylists.findIndex(p => (p?.id && item.id && p.id === item.id) || (p?.title && iTitle && p.title.toString().toLowerCase().trim() === iTitle));
+      if (idx > -1) {
+        userLib.likedPlaylists.splice(idx, 1);
+        liked = false;
+      } else {
+        userLib.likedPlaylists.unshift({ id: item.id, title: item.title, image: item.image, count: item.count });
+        liked = true;
+      }
+    }
+
+    await saveUserLibrary(ctx);
+    res.json({ success: true, liked, ...userLib });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Custom Playlists CRUD per user
+app.get("/api/playlists", async (req, res) => {
+  try {
+    const ctx = await loadUserLibrary(req);
+    res.json({ success: true, playlists: ctx.userLib.customPlaylists || [] });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/playlists", async (req, res) => {
+  try {
+    const { name, description } = req.body;
+    if (!name || !name.trim()) return res.status(400).json({ success: false, error: "Playlist name is required" });
+
+    const ctx = await loadUserLibrary(req);
+    const userLib = ctx.userLib;
+    if (!userLib.customPlaylists) userLib.customPlaylists = [];
+    const newPlaylist = {
+      id: 'pl_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+      name: name.trim(),
+      description: description ? description.trim() : "",
+      createdAt: new Date().toISOString(),
+      image: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60",
+      tracks: []
+    };
+    userLib.customPlaylists.unshift(newPlaylist);
+    await saveUserLibrary(ctx);
+    res.json({ success: true, playlist: newPlaylist, playlists: userLib.customPlaylists });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete("/api/playlists/:id", async (req, res) => {
+  try {
+    const ctx = await loadUserLibrary(req);
+    ctx.userLib.customPlaylists = (ctx.userLib.customPlaylists || []).filter(p => p.id !== req.params.id);
+    await saveUserLibrary(ctx);
+    res.json({ success: true, playlists: ctx.userLib.customPlaylists });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/playlists/:id/tracks", async (req, res) => {
+  try {
+    const { track, artist, image } = req.body;
+    if (!track || !artist) return res.status(400).json({ success: false, error: "Track and artist are required" });
+
+    const ctx = await loadUserLibrary(req);
+    const playlist = (ctx.userLib.customPlaylists || []).find(p => p.id === req.params.id);
+    if (!playlist) return res.status(404).json({ success: false, error: "Playlist not found" });
+
+    if (!playlist.tracks) playlist.tracks = [];
+    const iTrack = (track || '').toString().toLowerCase().trim();
+    const iArtist = (artist || '').toString().toLowerCase().trim();
+    const exists = playlist.tracks.some(t => {
       const tTrack = (t?.track || t?.title || '').toString().toLowerCase().trim();
       const tArtist = (t?.artist || t?.singers || '').toString().toLowerCase().trim();
       return tTrack === iTrack && (!iArtist || !tArtist || tArtist === iArtist);
     });
-    if (idx > -1) {
-      userLib.likedTracks.splice(idx, 1);
-      liked = false;
-    } else {
-      userLib.likedTracks.unshift({ track: item.track || item.title || "Track", artist: item.artist || item.singers || "Unknown Artist", image: item.image || "", id: item.id || "" });
-      liked = true;
+    if (exists) {
+      return res.status(400).json({ success: false, error: "Track already in this playlist" });
     }
-  } else if (type === "album") {
-    if (!userLib.likedAlbums) userLib.likedAlbums = [];
-    const iTitle = (item.title || item.name || '').toString().toLowerCase().trim();
-    const idx = userLib.likedAlbums.findIndex(a => (a?.id && item.id && a.id === item.id) || (a?.title && iTitle && a.title.toString().toLowerCase().trim() === iTitle));
-    if (idx > -1) {
-      userLib.likedAlbums.splice(idx, 1);
-      liked = false;
-    } else {
-      userLib.likedAlbums.unshift({ id: item.id, title: item.title, artist: item.artist, image: item.image, songCount: item.songCount });
-      liked = true;
+
+    playlist.tracks.push({ track, artist, image: image || "" });
+    if (image && (!playlist.image || playlist.image.includes('unsplash'))) {
+      playlist.image = image;
     }
-  } else if (type === "playlist") {
-    if (!userLib.likedPlaylists) userLib.likedPlaylists = [];
-    const iTitle = (item.title || item.name || '').toString().toLowerCase().trim();
-    const idx = userLib.likedPlaylists.findIndex(p => (p?.id && item.id && p.id === item.id) || (p?.title && iTitle && p.title.toString().toLowerCase().trim() === iTitle));
-    if (idx > -1) {
-      userLib.likedPlaylists.splice(idx, 1);
-      liked = false;
-    } else {
-      userLib.likedPlaylists.unshift({ id: item.id, title: item.title, image: item.image, count: item.count });
-      liked = true;
+    await saveUserLibrary(ctx);
+    res.json({ success: true, playlist });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete("/api/playlists/:id/tracks/:trackIndex", async (req, res) => {
+  try {
+    const ctx = await loadUserLibrary(req);
+    const playlist = (ctx.userLib.customPlaylists || []).find(p => p.id === req.params.id);
+    if (!playlist) return res.status(404).json({ success: false, error: "Playlist not found" });
+
+    const idx = parseInt(req.params.trackIndex);
+    if (idx >= 0 && idx < playlist.tracks.length) {
+      playlist.tracks.splice(idx, 1);
+      await saveUserLibrary(ctx);
     }
+    res.json({ success: true, playlist });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
-
-  writeDB(db);
-  res.json({ success: true, liked, ...userLib });
-});
-
-// Custom Playlists CRUD per user
-app.get("/api/playlists", (req, res) => {
-  const { userLib } = getUserData(req);
-  res.json({ success: true, playlists: userLib.customPlaylists || [] });
-});
-
-app.post("/api/playlists", (req, res) => {
-  const { name, description } = req.body;
-  if (!name || !name.trim()) return res.status(400).json({ success: false, error: "Playlist name is required" });
-
-  const { db, userLib } = getUserData(req);
-  if (!userLib.customPlaylists) userLib.customPlaylists = [];
-  const newPlaylist = {
-    id: 'pl_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
-    name: name.trim(),
-    description: description ? description.trim() : "",
-    createdAt: new Date().toISOString(),
-    image: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60",
-    tracks: []
-  };
-  userLib.customPlaylists.unshift(newPlaylist);
-  writeDB(db);
-  res.json({ success: true, playlist: newPlaylist, playlists: userLib.customPlaylists });
-});
-
-app.delete("/api/playlists/:id", (req, res) => {
-  const { db, userLib } = getUserData(req);
-  userLib.customPlaylists = (userLib.customPlaylists || []).filter(p => p.id !== req.params.id);
-  writeDB(db);
-  res.json({ success: true, playlists: userLib.customPlaylists });
-});
-
-app.post("/api/playlists/:id/tracks", (req, res) => {
-  const { track, artist, image } = req.body;
-  if (!track || !artist) return res.status(400).json({ success: false, error: "Track and artist are required" });
-
-  const { db, userLib } = getUserData(req);
-  const playlist = (userLib.customPlaylists || []).find(p => p.id === req.params.id);
-  if (!playlist) return res.status(404).json({ success: false, error: "Playlist not found" });
-
-  if (!playlist.tracks) playlist.tracks = [];
-  const iTrack = (track || '').toString().toLowerCase().trim();
-  const iArtist = (artist || '').toString().toLowerCase().trim();
-  const exists = playlist.tracks.some(t => {
-    const tTrack = (t?.track || t?.title || '').toString().toLowerCase().trim();
-    const tArtist = (t?.artist || t?.singers || '').toString().toLowerCase().trim();
-    return tTrack === iTrack && (!iArtist || !tArtist || tArtist === iArtist);
-  });
-  if (exists) {
-    return res.status(400).json({ success: false, error: "Track already in this playlist" });
-  }
-
-  playlist.tracks.push({ track, artist, image: image || "" });
-  if (image && (!playlist.image || playlist.image.includes('unsplash'))) {
-    playlist.image = image;
-  }
-  writeDB(db);
-  res.json({ success: true, playlist });
-});
-
-app.delete("/api/playlists/:id/tracks/:trackIndex", (req, res) => {
-  const { db, userLib } = getUserData(req);
-  const playlist = (userLib.customPlaylists || []).find(p => p.id === req.params.id);
-  if (!playlist) return res.status(404).json({ success: false, error: "Playlist not found" });
-
-  const idx = parseInt(req.params.trackIndex);
-  if (idx >= 0 && idx < playlist.tracks.length) {
-    playlist.tracks.splice(idx, 1);
-    writeDB(db);
-  }
-  res.json({ success: true, playlist });
 });
 
 // ==========================================
@@ -1534,9 +1755,9 @@ async function getExploreSongs() {
   const fetchJioPlaylist = async (listid) => {
     try {
       const url = `https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=${encodeURIComponent(listid)}&_format=json&_marker=0&ctx=web6dot0`;
-      const res = await fetch(url, {
+      const res = await fetchWithTimeout(url, {
         headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }
-      });
+      }, 4500);
       const data = await res.json();
       const rawSongs = data.songs || data.list || [];
       return rawSongs.map(s => ({

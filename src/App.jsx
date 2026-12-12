@@ -1,5 +1,6 @@
 import React from 'react';
 import { UIProvider, useUI } from './context/UIContext';
+import { AuthProvider } from './context/AuthContext';
 import { LibraryProvider } from './context/LibraryContext';
 import { PlayerProvider } from './context/PlayerContext';
 import Header from './components/Header';
@@ -13,6 +14,7 @@ import LyricsModal from './components/Modals/LyricsModal';
 import SleepTimerModal from './components/Modals/SleepTimerModal';
 import NowPlayingModal from './components/Modals/NowPlayingModal';
 import QueueModal from './components/Modals/QueueModal';
+import AuthModal from './components/Modals/AuthModal';
 import { CreatePlaylistModal, AddToPlaylistModal } from './components/Modals/PlaylistModals';
 import ToastContainer from './components/ToastContainer';
 
@@ -48,6 +50,7 @@ function MainContent() {
       <SleepTimerModal />
       <NowPlayingModal />
       <QueueModal />
+      <AuthModal />
       <CreatePlaylistModal />
       <AddToPlaylistModal />
 
@@ -63,11 +66,13 @@ function MainContent() {
 export default function App() {
   return (
     <UIProvider>
-      <LibraryProvider>
-        <PlayerProvider>
-          <MainContent />
-        </PlayerProvider>
-      </LibraryProvider>
+      <AuthProvider>
+        <LibraryProvider>
+          <PlayerProvider>
+            <MainContent />
+          </PlayerProvider>
+        </LibraryProvider>
+      </AuthProvider>
     </UIProvider>
   );
 }

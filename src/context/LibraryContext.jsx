@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { useAuth } from './AuthContext';
 
 const LibraryContext = createContext();
 
@@ -11,13 +12,33 @@ export function getUserId() {
   return uid;
 }
 
-export function userApiFetch(url, options = {}) {
+export function userApiFetch(url, options = {}, accessToken = '') {
   options = { ...options };
-  options.headers = { ...(options.headers || {}), 'x-user-id': getUserId() };
+  const headers = { ...(options.headers || {}), 'x-user-id': getUserId() };
+  if (accessToken) {
+    headers['Authorization'] = `Bearer ${accessToken}`;
+  }
+  options.headers = headers;
   return fetch(url, options);
 }
 
+function hasLibraryItems(lib) {
+  if (!lib) return false;
+  return (
+    (lib.likedTracks && lib.likedTracks.length > 0) ||
+    (lib.likedAlbums && lib.likedAlbums.length > 0) ||
+    (lib.likedPlaylists && lib.likedPlaylists.length > 0) ||
+    (lib.customPlaylists && lib.customPlaylists.length > 0)
+  );
+}
+
 export function LibraryProvider({ children }) {
+  const { user, accessToken, authReady } = useAuth();
+  const accessTokenRef = useRef(accessToken);
+  useEffect(() => {
+    accessTokenRef.current = accessToken;
+  }, [accessToken]);
+
   const [library, setLibrary] = useState(() => {
     try {
       const saved = localStorage.getItem('melodysphere_library');
@@ -30,6 +51,11 @@ export function LibraryProvider({ children }) {
     return { likedTracks: [], likedAlbums: [], likedPlaylists: [], customPlaylists: [] };
   });
 
+  const libraryRef = useRef(library);
+  useEffect(() => {
+    libraryRef.current = library;
+  }, [library]);
+
   const saveLocal = (updated) => {
     try {
       localStorage.setItem('melodysphere_library', JSON.stringify(updated));
@@ -37,13 +63,76 @@ export function LibraryProvider({ children }) {
     } catch (e) {}
   };
 
-  // Sync with backend on startup
+  const apiFetch = useCallback((url, options = {}) => {
+    return userApiFetch(url, options, accessTokenRef.current);
+  }, []);
+
+  // Sync with backend on startup and whenever auth state changes (with Guest -> Cloud merge & Vercel /tmp wipe guard)
   useEffect(() => {
+    if (!authReady) return;
+    let cancelled = false;
+
     async function syncBackend() {
       try {
-        const res = await userApiFetch('/api/user/library');
+        const localLib = libraryRef.current;
+
+        // If user is signed in OR local browser has saved items, merge cleanly instead of wiping local data
+        if (user?.id || hasLibraryItems(localLib)) {
+          const res = await userApiFetch('/api/user/library', {}, accessToken);
+          const data = await res.json();
+          if (cancelled) return;
+
+          if (data.success) {
+            const serverLib = {
+              likedTracks: data.likedTracks || [],
+              likedAlbums: data.likedAlbums || [],
+              likedPlaylists: data.likedPlaylists || [],
+              customPlaylists: data.customPlaylists || [],
+            };
+
+            if (user?.id && hasLibraryItems(localLib)) {
+              const mergeRes = await userApiFetch(
+                '/api/user/library/merge',
+                {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(localLib),
+                },
+                accessToken
+              );
+              const mergedData = await mergeRes.json();
+              if (!cancelled && mergedData.success) {
+                const fresh = {
+                  likedTracks: mergedData.likedTracks || [],
+                  likedAlbums: mergedData.likedAlbums || [],
+                  likedPlaylists: mergedData.likedPlaylists || [],
+                  customPlaylists: mergedData.customPlaylists || [],
+                };
+                setLibrary(fresh);
+                saveLocal(fresh);
+                return;
+              }
+            }
+
+            // Guest protection: if server /tmp reset to empty while localStorage has items, restore to server
+            if (!user?.id && !hasLibraryItems(serverLib) && hasLibraryItems(localLib)) {
+              await userApiFetch('/api/user/library/merge', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(localLib),
+              });
+              return;
+            }
+
+            setLibrary(serverLib);
+            saveLocal(serverLib);
+          }
+          return;
+        }
+
+        const res = await userApiFetch('/api/user/library', {}, accessToken);
         const data = await res.json();
-        if (data.success) {
+        if (!cancelled && data.success) {
           const fresh = {
             likedTracks: data.likedTracks || [],
             likedAlbums: data.likedAlbums || [],
@@ -57,8 +146,12 @@ export function LibraryProvider({ children }) {
         console.warn('Backend sync failed, running offline:', err);
       }
     }
+
     syncBackend();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user?.id, accessToken]);
 
   const isTrackLiked = useCallback((track, artist) => {
     if (!track) return false;
@@ -106,13 +199,13 @@ export function LibraryProvider({ children }) {
     });
 
     try {
-      await userApiFetch('/api/user/library/like', {
+      await apiFetch('/api/user/library/like', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type: 'track', item: { track, artist, image } }),
       });
     } catch (e) {}
-  }, []);
+  }, [apiFetch]);
 
   const toggleAlbumLike = useCallback(async (album) => {
     if (!album) return;
@@ -132,13 +225,13 @@ export function LibraryProvider({ children }) {
     });
 
     try {
-      await userApiFetch('/api/user/library/like', {
+      await apiFetch('/api/user/library/like', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type: 'album', item: album }),
       });
     } catch (e) {}
-  }, []);
+  }, [apiFetch]);
 
   const togglePlaylistLike = useCallback(async (playlist) => {
     if (!playlist) return;
@@ -158,17 +251,17 @@ export function LibraryProvider({ children }) {
     });
 
     try {
-      await userApiFetch('/api/user/library/like', {
+      await apiFetch('/api/user/library/like', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type: 'playlist', item: playlist }),
       });
     } catch (e) {}
-  }, []);
+  }, [apiFetch]);
 
   const createPlaylist = useCallback(async (name, description = '') => {
     try {
-      const res = await userApiFetch('/api/playlists', {
+      const res = await apiFetch('/api/playlists', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, description }),
@@ -184,7 +277,7 @@ export function LibraryProvider({ children }) {
       }
     } catch (e) {}
     return null;
-  }, []);
+  }, [apiFetch]);
 
   const deletePlaylist = useCallback(async (playlistId) => {
     setLibrary((prev) => {
@@ -197,7 +290,7 @@ export function LibraryProvider({ children }) {
     });
 
     try {
-      const res = await userApiFetch(`/api/playlists/${playlistId}`, { method: 'DELETE' });
+      const res = await apiFetch(`/api/playlists/${playlistId}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         setLibrary((prev) => {
@@ -207,11 +300,11 @@ export function LibraryProvider({ children }) {
         });
       }
     } catch (e) {}
-  }, []);
+  }, [apiFetch]);
 
   const addTrackToPlaylist = useCallback(async (playlistId, track) => {
     try {
-      const res = await userApiFetch(`/api/playlists/${playlistId}/tracks`, {
+      const res = await apiFetch(`/api/playlists/${playlistId}/tracks`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(track),
@@ -232,11 +325,11 @@ export function LibraryProvider({ children }) {
     } catch (e) {
       return { success: false, error: 'Network error' };
     }
-  }, []);
+  }, [apiFetch]);
 
   const removeTrackFromPlaylist = useCallback(async (playlistId, trackIndex) => {
     try {
-      const res = await userApiFetch(`/api/playlists/${playlistId}/tracks/${trackIndex}`, { method: 'DELETE' });
+      const res = await apiFetch(`/api/playlists/${playlistId}/tracks/${trackIndex}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         setLibrary((prev) => {
@@ -249,7 +342,7 @@ export function LibraryProvider({ children }) {
         });
       }
     } catch (e) {}
-  }, []);
+  }, [apiFetch]);
 
   return (
     <LibraryContext.Provider

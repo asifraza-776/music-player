@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v39-advanced-features';
+const CACHE_NAME = 'melodysphere-v40-supabase-cloud-sync';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
@@ -74,7 +74,7 @@ self.addEventListener('fetch', (event) => {
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
           }
           return networkResponse;
-        }).catch(() => {});
+        }).catch(() => cachedResponse || Response.error());
         return cachedResponse || fetchPromise;
       })
     );
