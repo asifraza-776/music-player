@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { UIProvider, useUI } from './context/UIContext';
 import { AuthProvider } from './context/AuthContext';
 import { LibraryProvider } from './context/LibraryContext';
@@ -103,12 +104,18 @@ function MainContent() {
 }
 
 export default function App() {
+  const isRemoteHost =
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1';
+
   return (
     <UIProvider>
       <AuthProvider>
         <LibraryProvider>
           <PlayerProvider>
             <MainContent />
+            {isRemoteHost && <Analytics />}
           </PlayerProvider>
         </LibraryProvider>
       </AuthProvider>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v45-enter-search-form';
+const CACHE_NAME = 'melodysphere-v46-vercel-analytics';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
