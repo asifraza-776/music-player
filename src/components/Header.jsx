@@ -109,8 +109,8 @@ export default function Header() {
               data-view="library"
               onClick={() => setCurrentView('library')}
             >
-              <i className="fas fa-heart"></i>
-              <span className="nav-text-desktop">Liked & Library</span>
+              <i className="fas fa-heart nav-heart-icon" style={{ color: '#ff2e63' }}></i>{' '}
+              <span className="nav-text-desktop">Liked &amp; Library</span>
               <span className="nav-text-mobile">Library</span>
             </button>
           </div>
