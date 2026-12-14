@@ -280,6 +280,16 @@ export default function ExploreView() {
             style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '14px' }}
             title="Add to Queue"
           ></i>
+          <a
+            href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${song.title} ${song.artist || ''}`)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="yt-link"
+            title="Watch on YouTube"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <i className="fab fa-youtube"></i>
+          </a>
           <div
             className="track-play"
             onClick={() => handlePlaySong(song, queue, idx)}

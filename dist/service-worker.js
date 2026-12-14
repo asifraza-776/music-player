@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v54-bhojpuri-music-hub';
+const CACHE_NAME = 'melodysphere-v55-youtube-everywhere-mobile-polish';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

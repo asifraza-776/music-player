@@ -445,6 +445,16 @@ export default function LibraryView() {
                       </div>
                     </div>
                     <div className="track-actions">
+                      <a
+                        href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${item.track} ${item.artist || ''}`)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="yt-link"
+                        title="Watch on YouTube"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <i className="fab fa-youtube"></i>
+                      </a>
                       <button
                         type="button"
                         className="card-delete-btn"

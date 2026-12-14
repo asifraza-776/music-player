@@ -419,6 +419,16 @@ export default function CollectionModal() {
                           title="Add to Playlist"
                         ></i>
                       )}
+                      <a
+                        href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${title} ${artist || ''}`)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="yt-link"
+                        title="Watch on YouTube"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <i className="fab fa-youtube"></i>
+                      </a>
                       <div
                         className="track-play"
                         onClick={(e) => {
