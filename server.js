@@ -546,29 +546,42 @@ function isTrackRelevant(trackTitle, trackAlbum, trackArtist, rawQuery) {
     .filter((w) => w.length >= 2);
   if (qWords.length === 0) return true;
 
+  const titleAlbumWords = fuzzyTrackKey(`${trackTitle || ''} ${trackAlbum || ''}`)
+    .split(' ')
+    .filter(Boolean);
   const targetWords = fuzzyTrackKey(`${trackTitle || ''} ${trackAlbum || ''} ${trackArtist || ''}`)
     .split(' ')
     .filter(Boolean);
-  if (targetWords.length === 0) return false;
+  if (titleAlbumWords.length === 0 || targetWords.length === 0) return false;
 
   const significant = qWords.filter((w) => w.length >= 3);
   const checkWords = significant.length > 0 ? significant : qWords;
 
+  const wordMatchesList = (qw, wordList) =>
+    wordList.some((tw) => tw === qw || (qw.length >= 4 && tw.length >= 4 && (tw.startsWith(qw) || qw.startsWith(tw))));
+
   let matchedCount = 0;
+  let titleMatchedCount = 0;
+  let longestTitleMatchLen = 0;
   let longestMatchedLen = 0;
 
   for (const qw of checkWords) {
-    const isMatch = targetWords.some(
-      (tw) => tw === qw || (qw.length >= 4 && tw.length >= 4 && (tw.startsWith(qw) || qw.startsWith(tw)))
-    );
-    if (isMatch) {
+    const inTitle = wordMatchesList(qw, titleAlbumWords);
+    const inAny = inTitle || wordMatchesList(qw, targetWords);
+    if (inTitle) {
+      titleMatchedCount++;
+      if (qw.length > longestTitleMatchLen) longestTitleMatchLen = qw.length;
+    }
+    if (inAny) {
       matchedCount++;
       if (qw.length > longestMatchedLen) longestMatchedLen = qw.length;
     }
   }
 
+  // Must match at least one word in the song title/album itself (prevents matching a different song by the same artist)
+  if (titleMatchedCount === 0) return false;
   if (checkWords.length <= 1) return matchedCount >= 1;
-  return matchedCount >= 2 || longestMatchedLen >= 5;
+  return (matchedCount >= 2 && (titleMatchedCount >= 2 || longestTitleMatchLen >= 4)) || longestTitleMatchLen >= 5;
 }
 
 function isLowQualityVariant(songObj, rawQuery) {
