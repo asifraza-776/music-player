@@ -51,12 +51,12 @@ async function blobTo16kPcmBase64(blob) {
 
 const TRENDING_SEARCHES = [
   { term: 'Tum Hi Ho', type: 'track', icon: 'fa-fire' },
-  { term: 'Oodhni', type: 'track', icon: 'fa-music' },
+  { term: 'Pawan Singh', type: 'artist', icon: 'fa-microphone' },
+  { term: 'Khesari Lal Yadav', type: 'artist', icon: 'fa-microphone' },
   { term: 'Aye Musht-e-Khaak', type: 'track', icon: 'fa-star' },
   { term: 'Arijit Singh', type: 'artist', icon: 'fa-microphone' },
+  { term: 'Bhojpuri Viral Hits', type: 'playlist', icon: 'fa-music' },
   { term: 'Atif Aslam', type: 'artist', icon: 'fa-microphone' },
-  { term: 'Aashiqui 2', type: 'album', icon: 'fa-compact-disc' },
-  { term: 'Diljit Dosanjh', type: 'artist', icon: 'fa-microphone' },
   { term: '90s Romantic', type: 'playlist', icon: 'fa-list-ul' },
 ];
 
@@ -64,11 +64,11 @@ const BROWSE_MOODS = [
   { label: 'Romantic Vibes', query: 'Romantic Hindi', type: 'playlist', icon: 'fa-heart', gradient: 'linear-gradient(135deg, #ff0844 0%, #ffb199 100%)' },
   { label: 'Bollywood Hits', query: 'Bollywood Top Hits', type: 'playlist', icon: 'fa-film', gradient: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)' },
   { label: 'Punjabi Beats', query: 'Punjabi Hits', type: 'playlist', icon: 'fa-drum', gradient: 'linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)' },
-  { label: 'Lo-Fi & Chill', query: 'Lofi Chill Hindi', type: 'playlist', icon: 'fa-moon', gradient: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)' },
+  { label: 'Bhojpuri Dhamaka', query: 'Bhojpuri Viral Hits', type: 'playlist', icon: 'fa-fire', gradient: 'linear-gradient(135deg, #ff416c 0%, #ff4b2b 100%)' },
+  { label: 'Lo-Fi & Sad', query: 'Lofi Sad Hindi', type: 'playlist', icon: 'fa-moon', gradient: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)' },
   { label: 'Sufi & Qawwali', query: 'Sufi Qawwali', type: 'playlist', icon: 'fa-mosque', gradient: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' },
   { label: '90s Nostalgia', query: '90s Kumar Sanu Alka', type: 'playlist', icon: 'fa-record-vinyl', gradient: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)' },
   { label: 'Party Anthems', query: 'Bollywood Party Dance', type: 'playlist', icon: 'fa-bolt', gradient: 'linear-gradient(135deg, #f97316 0%, #eab308 100%)' },
-  { label: 'Sad & Soulful', query: 'Sad Heartbreak Hindi', type: 'playlist', icon: 'fa-cloud-rain', gradient: 'linear-gradient(135deg, #0ea5e9 0%, #3b82f6 100%)' },
 ];
 
 export default function SearchView() {

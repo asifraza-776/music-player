@@ -1145,7 +1145,12 @@ const TOP_DESI_ARTISTS = [
   { name: "Anuv Jain", country: "india", tag: "Acoustic / Storyteller", listeners: 10800000, playcount: 57000000, image: "https://c.saavncdn.com/artists/Anuv_Jain_001_20231206073013_500x500.jpg" },
   { name: "King", country: "india", tag: "Pop / Hip-Hop", listeners: 12100000, playcount: 64000000, image: "https://c.saavncdn.com/734/Champagne-Talk-Hindi-2022-20221008011951-500x500.jpg" },
   { name: "Farhan Saeed", country: "pakistan", tag: "Pop / OST Romance", listeners: 9200000, playcount: 48000000, image: "https://c.saavncdn.com/089/Thodi-Der-Shreya-Ghosal-Farhan-Saeed-Vocals-Only-Hindi-2026-20260820123601-500x500.jpg" },
-  { name: "Ghulam Ali", country: "pakistan", tag: "Ghazal Maestro", listeners: 10500000, playcount: 55000000, image: "https://c.saavncdn.com/337/Teri-Judai-Mein-Hindi-2018-20181018-500x500.jpg" }
+  { name: "Ghulam Ali", country: "pakistan", tag: "Ghazal Maestro", listeners: 10500000, playcount: 55000000, image: "https://c.saavncdn.com/337/Teri-Judai-Mein-Hindi-2018-20181018-500x500.jpg" },
+  { name: "Pawan Singh", country: "india", tag: "Bhojpuri Powerstar / Desi Pop", listeners: 14600000, playcount: 78000000, image: "https://c.saavncdn.com/artists/Pawan_Singh_003_20241119074737_500x500.jpg" },
+  { name: "Khesari Lal Yadav", country: "india", tag: "Bhojpuri Superstar / Trending", listeners: 14200000, playcount: 75000000, image: "https://c.saavncdn.com/artists/Khesari_Lal_Yadav_004_20241119074533_500x500.jpg" },
+  { name: "Shilpi Raj", country: "india", tag: "Bhojpuri Queen / Viral Hits", listeners: 12900000, playcount: 69000000, image: "https://c.saavncdn.com/artists/Shilpi_Raj_003_20250310065400_500x500.jpg" },
+  { name: "Neelkamal Singh", country: "india", tag: "Bhojpuri Melody / Romantic", listeners: 10400000, playcount: 54000000, image: "https://c.saavncdn.com/artists/Neelkamal_Singh_002_20251006060110_500x500.jpg" },
+  { name: "Ritesh Pandey", country: "india", tag: "Bhojpuri Party / Folk Pop", listeners: 9800000, playcount: 51000000, image: "https://c.saavncdn.com/artists/Ritesh_Pandey_003_20230922124324_500x500.jpg" }
 ];
 
 // Get Charts (Top Indian & Pakistani Artists)
@@ -2727,22 +2732,38 @@ const fallbackRecentSongs = [
   { id: "r12", title: "Zaalim", artist: "Badshah, Payal Dev", duration: "195", image: "https://c.saavncdn.com/843/Ek-Tha-Raja-Hindi-2024-20240426115002-500x500.jpg" }
 ];
 
+const fallbackBhojpuriSongs = [
+  { id: "zSpIAYXI", title: "Gulabi Nagar", artist: "Raushan Rohi, Srishti Bharti", duration: "215", image: "https://c.saavncdn.com/850/Gulabi-Nagar-Bhojpuri-2026-20260917102605-500x500.jpg", category: "Bhojpuri" },
+  { id: "wQUejr8a", title: "Gawanawa Na Jaib Re", artist: "Shilpi Raj", duration: "205", image: "https://c.saavncdn.com/735/Gawanawa-Na-Jaib-Re-Bhojpuri-2026-20261201143406-500x500.jpg", category: "Bhojpuri" },
+  { id: "H0PD-hX7", title: "Lahanga Se Mahanga", artist: "Pawan Singh, Shivani Singh", duration: "225", image: "https://c.saavncdn.com/468/Lahanga-Se-Mahanga-Bhojpuri-2026-20261019141351-500x500.jpg", category: "Bhojpuri" },
+  { id: "s-oKRujo", title: "Lahanga Lahake Lahake", artist: "Pawan Singh, Shilpi Raj", duration: "218", image: "https://c.saavncdn.com/118/Lahanga-Lahake-Lahake-Bhojpuri-2026-20260926184033-500x500.jpg", category: "Bhojpuri" },
+  { id: "58EZHIli", title: "Raja Ji Ke Tural", artist: "Ashutosh Tiwari, Arvind Akela Kallu Ji, Priyanshu Singh, Shilpi Raj", duration: "210", image: "https://c.saavncdn.com/633/Raja-Ji-Ke-Tural-Bhojpuri-2025-20260413163558-500x500.jpg", category: "Bhojpuri" },
+  { id: "5gIkV85Z", title: "Afeem", artist: "Khesari Lal Yadav, Shilpi Raj", duration: "220", image: "https://c.saavncdn.com/421/Afeem-Bhojpuri-2026-20260827185804-500x500.jpg", category: "Bhojpuri" }
+];
+
 let exploreSongsCache = {
   popularSongs: [],
   recentSongs: [],
+  bhojpuriSongs: [],
   expiresAt: 0
 };
 
 async function getExploreSongs() {
   const now = Date.now();
-  if (exploreSongsCache.expiresAt > now && exploreSongsCache.popularSongs.length > 0 && exploreSongsCache.recentSongs.length > 0) {
+  if (
+    exploreSongsCache.expiresAt > now &&
+    exploreSongsCache.popularSongs.length > 0 &&
+    exploreSongsCache.recentSongs.length > 0 &&
+    exploreSongsCache.bhojpuriSongs.length > 0
+  ) {
     return {
       popularSongs: exploreSongsCache.popularSongs,
-      recentSongs: exploreSongsCache.recentSongs
+      recentSongs: exploreSongsCache.recentSongs,
+      bhojpuriSongs: exploreSongsCache.bhojpuriSongs
     };
   }
 
-  const fetchJioPlaylist = async (listid) => {
+  const fetchJioPlaylist = async (listid, category = undefined) => {
     try {
       const url = `https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=${encodeURIComponent(listid)}&_format=json&_marker=0&ctx=web6dot0`;
       const res = await fetchWithTimeout(url, {
@@ -2756,7 +2777,8 @@ async function getExploreSongs() {
         artist: decodeHtml(s.singers || s.primary_artists || s.music || "Unknown Artist"),
         duration: s.duration,
         image: s.image ? s.image.replace("150x150", "500x500").replace("50x50", "500x500") : null,
-        has_lyrics: s.has_lyrics === 'true'
+        has_lyrics: s.has_lyrics === 'true',
+        ...(category ? { category } : {})
       })).filter(s => s.title && s.artist);
     } catch (err) {
       console.warn(`Failed to fetch JioSaavn playlist ${listid}:`, err.message);
@@ -2765,31 +2787,36 @@ async function getExploreSongs() {
   };
 
   try {
-    const [popularResult, recentResult] = await Promise.all([
+    const [popularResult, recentResult, bhojpuriResult] = await Promise.all([
       fetchJioPlaylist("1134543272"), // Hindi India Superhits Top 50
-      fetchJioPlaylist("1210453303")  // Latest Hindi Songs
+      fetchJioPlaylist("1210453303"), // Latest Hindi Songs
+      fetchJioPlaylist("216324302", "Bhojpuri") // Bhojpuri Viral Hits
     ]);
 
     let finalPopular = popularResult.length > 0 ? popularResult : await fetchJioPlaylist("47599074");
     if (finalPopular.length === 0) finalPopular = fallbackPopularSongs;
 
     let finalRecent = recentResult.length > 0 ? recentResult : fallbackRecentSongs;
+    let finalBhojpuri = bhojpuriResult.length > 0 ? bhojpuriResult : fallbackBhojpuriSongs;
 
     exploreSongsCache = {
       popularSongs: finalPopular,
       recentSongs: finalRecent,
+      bhojpuriSongs: finalBhojpuri,
       expiresAt: now + 60 * 60 * 1000 // 1 hour TTL
     };
 
     return {
       popularSongs: finalPopular,
-      recentSongs: finalRecent
+      recentSongs: finalRecent,
+      bhojpuriSongs: finalBhojpuri
     };
   } catch (err) {
     console.error("Error in getExploreSongs:", err);
     return {
       popularSongs: fallbackPopularSongs,
-      recentSongs: fallbackRecentSongs
+      recentSongs: fallbackRecentSongs,
+      bhojpuriSongs: fallbackBhojpuriSongs
     };
   }
 }
@@ -2797,13 +2824,17 @@ async function getExploreSongs() {
 // Featured / Curated Playlists, Trending Albums, Popular & Recent Songs
 app.get("/api/saavn/featured", async (req, res) => {
   try {
-    const { popularSongs, recentSongs } = await getExploreSongs();
+    const { popularSongs, recentSongs, bhojpuriSongs } = await getExploreSongs();
 
     const featuredPlaylists = [
       { id: "47599074", title: "Trending Bollywood Hits", image: "https://c.saavncdn.com/editorial/NowTrending_20260423085344_500x500.jpg", count: 37, category: "Trending" },
+      { id: "216324302", title: "Bhojpuri Viral Hits", image: "https://c.saavncdn.com/editorial/BhojpuriViralHits_20261214111548.jpg", count: 20, category: "Bhojpuri" },
+      { id: "1134768973", title: "Bhojpuri: India Superhits Top 50", image: "https://c.saavncdn.com/editorial/Bhojpuri-IndiaSuperhitsTop50_20261211060853.jpg", count: 50, category: "Bhojpuri" },
       { id: "154546814", title: "90s Romance - Hindi", image: "https://c.saavncdn.com/editorial/90sRomanceHindi_20260302042658_500x500.jpg", count: 42, category: "90s & 2000s" },
       { id: "58057412", title: "Best of Arijit Singh", image: "https://c.saavncdn.com/editorial/Let_sPlayArijitSinghHindi_20240812070403_500x500.jpg", count: 50, category: "Romance" },
       { id: "3958470", title: "Punjabi Party Hits", image: "https://c.saavncdn.com/editorial/PunjabiPartyHits_20260617050614_500x500.jpg", count: 36, category: "Punjabi" },
+      { id: "1261305376", title: "Bhojpuri Trending Songs", image: "https://c.saavncdn.com/editorial/BhojpuriTrendingSongs_20260529093910.jpg", count: 46, category: "Bhojpuri" },
+      { id: "1139868403", title: "Most Streamed Love Songs - Bhojpuri", image: "https://c.saavncdn.com/editorial/MostStreamedLoveSongsBhojpuri_20261130064736.jpg", count: 30, category: "Bhojpuri" },
       { id: "1079336813", title: "Lo-Fi Midnight Chill", image: "https://c.saavncdn.com/editorial/ChillMaaro-LoFiMix_20260403095103_500x500.jpg", count: 34, category: "Lo-Fi" },
       { id: "1302033575", title: "Romantic Melodies Hindi", image: "https://c.saavncdn.com/editorial/RomanticHits2026Hindi_20260707083404_500x500.jpg", count: 20, category: "Romance" },
       { id: "1167751270", title: "2000s Bollywood Nostalgia", image: "https://c.saavncdn.com/editorial/charts_Hindi2000s_156632_20240408061838_500x500.jpg", count: 100, category: "90s & 2000s" },
@@ -2824,6 +2855,10 @@ app.get("/api/saavn/featured", async (req, res) => {
 
     const trendingAlbums = [
       { id: "1139549", title: "Aashiqui 2", artist: "Jeet Gannguli, Mithoon, Ankit Tiwari", year: "2013", category: "Romance", image: "https://c.saavncdn.com/430/Aashiqui-2-Hindi-2013-500x500.jpg" },
+      { id: "80704169", title: "Gulabi Nagar", artist: "Raushan Rohi, Srishti Bharti", year: "2026", category: "Bhojpuri", image: "https://c.saavncdn.com/850/Gulabi-Nagar-Bhojpuri-2026-20260917102605-500x500.jpg" },
+      { id: "77116356", title: "Lahanga Se Mahanga", artist: "Pawan Singh, Shivani Singh", year: "2026", category: "Bhojpuri", image: "https://c.saavncdn.com/468/Lahanga-Se-Mahanga-Bhojpuri-2026-20261019141351-500x500.jpg" },
+      { id: "81140891", title: "Lahanga Lahake Lahake", artist: "Pawan Singh, Shilpi Raj", year: "2026", category: "Bhojpuri", image: "https://c.saavncdn.com/118/Lahanga-Lahake-Lahake-Bhojpuri-2026-20260926184033-500x500.jpg" },
+      { id: "79761935", title: "Afeem", artist: "Khesari Lal Yadav, Shilpi Raj", year: "2026", category: "Bhojpuri", image: "https://c.saavncdn.com/421/Afeem-Bhojpuri-2026-20260827185804-500x500.jpg" },
       { id: "1045274", title: "Rockstar", artist: "A.R. Rahman", year: "2011", category: "Trending", image: "https://c.saavncdn.com/408/Rockstar-Hindi-2011-20221212023139-500x500.jpg" },
       { id: "16188900", title: "Kabir Singh", artist: "Sachet-Parampara, Vishal Mishra, Mithoon", year: "2019", category: "Romance", image: "https://c.saavncdn.com/807/Kabir-Singh-Hindi-2019-20240131131003-500x500.jpg" },
       { id: "1139559", title: "Yeh Jawaani Hai Deewani", artist: "Pritam", year: "2013", category: "Party", image: "https://c.saavncdn.com/440/Yeh-Jawaani-Hai-Deewani-2013-500x500.jpg" },
@@ -2850,6 +2885,7 @@ app.get("/api/saavn/featured", async (req, res) => {
       success: true,
       popularSongs,
       recentSongs,
+      bhojpuriSongs,
       playlists: featuredPlaylists,
       albums: trendingAlbums
     });

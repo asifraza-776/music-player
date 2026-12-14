@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v53-official-ost-priority';
+const CACHE_NAME = 'melodysphere-v54-bhojpuri-music-hub';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
