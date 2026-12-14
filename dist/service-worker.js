@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v61-no-duplicate-songs';
+const CACHE_NAME = 'melodysphere-v62-lyrics-sync-search-and-seek';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

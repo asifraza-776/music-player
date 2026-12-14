@@ -1561,30 +1561,93 @@ app.get(["/api/saavn/lyrics", "/api/lyrics"], async (req, res) => {
     const fetchLrclibLyrics = async () => {
       if (!track) return null;
       try {
-        const cleanTrack = track.replace(/\(.*?\)/g, "").replace(/\[.*?\]/g, "").replace(/['"]/g, "").trim();
-        const cleanArtist = artist.split(",")[0].split("&")[0].split("feat")[0].replace(/\(.*?\)/g, "").trim();
-        let lrcUrl = `https://lrclib.net/api/get?track_name=${encodeURIComponent(cleanTrack)}`;
-        if (cleanArtist) lrcUrl += `&artist_name=${encodeURIComponent(cleanArtist)}`;
+        const cleanTrack = track
+          .replace(/\(.*?\)/g, "")
+          .replace(/\[.*?\]/g, "")
+          .replace(/['"]/g, "")
+          .trim();
+        const cleanArtist = artist
+          .split(",")[0]
+          .split("&")[0]
+          .split("feat")[0]
+          .replace(/\(.*?\)/g, "")
+          .trim();
 
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 3000);
-        const lrcRes = await fetch(lrcUrl, {
-          signal: controller.signal,
-          headers: { "User-Agent": "MelodySphere/1.0" }
-        });
-        clearTimeout(timeout);
-
-        if (lrcRes.ok) {
-          const lrcData = await lrcRes.json();
-          const syncedLyrics = lrcData.syncedLyrics && lrcData.syncedLyrics.trim().length > 10 ? lrcData.syncedLyrics.trim() : null;
-          let plain = lrcData.plainLyrics;
+        const formatLrcObj = (obj) => {
+          if (!obj) return null;
+          const syncedLyrics =
+            obj.syncedLyrics && obj.syncedLyrics.trim().length > 10 ? obj.syncedLyrics.trim() : null;
+          let plain = obj.plainLyrics;
           if (!plain && syncedLyrics) {
-            plain = syncedLyrics.replace(/\[\d+:\d+\.\d+\]\s*/g, '');
+            plain = syncedLyrics.replace(/\[\d+:\d+(?:\.\d+)?\]\s*/g, "");
           }
           if (plain && plain.trim().length > 10) {
-            return { source: 'LRCLIB', lyrics: plain.replace(/\n/g, '<br>'), syncedLyrics };
+            return { source: "LRCLIB", lyrics: plain.replace(/\n/g, "<br>"), syncedLyrics };
           }
+          return null;
+        };
+
+        const fetchLrcJson = async (url) => {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 3500);
+          try {
+            const r = await fetch(url, {
+              signal: controller.signal,
+              headers: { "User-Agent": "MelodySphere/1.0" }
+            });
+            if (!r.ok) return null;
+            return await r.json();
+          } finally {
+            clearTimeout(timeout);
+          }
+        };
+
+        // 1. Direct lookup (accept immediately if it has readable Latin synced lyrics)
+        let lrcUrl = `https://lrclib.net/api/get?track_name=${encodeURIComponent(cleanTrack)}`;
+        if (cleanArtist) lrcUrl += `&artist_name=${encodeURIComponent(cleanArtist)}`;
+        const directRes = formatLrcObj(await fetchLrcJson(lrcUrl));
+        const hasLatin = (str) => /[a-zA-Z]{4,}/.test(String(str || "").replace(/\[\d+:\d+(?:\.\d+)?\]/g, ""));
+        if (directRes && directRes.syncedLyrics && hasLatin(directRes.syncedLyrics)) {
+          return directRes;
         }
+
+        // 2. Search LRCLIB broadly when /api/get missed or lacked Latin synced lyrics
+        const searchTerms = [
+          cleanArtist ? `${cleanTrack} ${cleanArtist}` : cleanTrack,
+          cleanTrack
+        ].filter((q, i, arr) => q && arr.indexOf(q) === i);
+
+        const reqTrackKey = fuzzyTrackKey(cleanTrack);
+        for (const qTerm of searchTerms) {
+          const list = await fetchLrcJson(`https://lrclib.net/api/search?q=${encodeURIComponent(qTerm)}`);
+          if (!Array.isArray(list) || list.length === 0) continue;
+
+          const matching = list.filter((item) => {
+            const itemKey = fuzzyTrackKey(item?.trackName || "");
+            return (
+              itemKey &&
+              reqTrackKey &&
+              (itemKey === reqTrackKey || itemKey.includes(reqTrackKey) || reqTrackKey.includes(itemKey))
+            );
+          });
+          const pool = matching.length > 0 ? matching : list;
+          const latinSynced = pool.find((item) => item?.syncedLyrics && item.syncedLyrics.trim().length > 10 && hasLatin(item.syncedLyrics));
+          if (latinSynced) {
+            return formatLrcObj(latinSynced);
+          }
+          // Prefer readable Roman/English plain lyrics (frontend Smart Auto-Sync animates & seeks it cleanly) over non-Latin script
+          if (directRes && hasLatin(directRes.lyrics)) {
+            return { ...directRes, syncedLyrics: null };
+          }
+          const latinPlain = pool.find((item) => item?.plainLyrics && item.plainLyrics.trim().length > 10 && hasLatin(item.plainLyrics));
+          if (latinPlain) {
+            return { ...formatLrcObj(latinPlain), syncedLyrics: null };
+          }
+          const anySynced = pool.find((item) => item?.syncedLyrics && item.syncedLyrics.trim().length > 10);
+          if (anySynced) return formatLrcObj(anySynced);
+        }
+
+        return directRes;
       } catch (err) {
         console.log("LRCLIB lyrics fetch error:", err.message);
       }

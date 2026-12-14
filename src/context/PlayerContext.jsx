@@ -978,7 +978,7 @@ export function PlayerProvider({ children }) {
   const seek = useCallback(
     (percentage) => {
       const targetTime = (percentage / 100) * (duration || 0);
-      if (playbackSource === 'jiosaavn' && audioRef.current) {
+      if ((playbackSource === 'jiosaavn' || playbackSource === 'offline') && audioRef.current) {
         audioRef.current.currentTime = targetTime;
         setCurrentTime(targetTime);
       } else if (playbackSource === 'youtube' && ytPlayerRef.current) {
@@ -994,7 +994,7 @@ export function PlayerProvider({ children }) {
   const seekToTime = useCallback(
     (seconds) => {
       const target = Math.max(0, Number(seconds) || 0);
-      if (playbackSource === 'jiosaavn' && audioRef.current) {
+      if ((playbackSource === 'jiosaavn' || playbackSource === 'offline') && audioRef.current) {
         audioRef.current.currentTime = target;
         setCurrentTime(target);
       } else if (playbackSource === 'youtube' && ytPlayerRef.current) {

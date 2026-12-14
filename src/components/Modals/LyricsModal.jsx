@@ -27,9 +27,28 @@ function parseSyncedLrc(rawLrc) {
   return parsed.sort((a, b) => a.time - b.time);
 }
 
+function getLyricsLines(raw) {
+  if (!raw) return ['Lyrics not available for this song.'];
+  const decoded = raw
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>');
+
+  const normalized = decoded
+    .replace(/\r\n/g, '\n')
+    .replace(/<br\s*\/?>\n?/gi, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  return normalized.split('\n');
+}
+
 export default function LyricsModal() {
   const { activeModal, modalData, closeModal } = useUI();
-  const { currentTrack, currentTime, seekToTime, isPlaying, togglePlay, playNext, playPrevious } = usePlayer();
+  const { currentTrack, currentTime, duration, seekToTime, isPlaying, togglePlay, playNext, playPrevious } = usePlayer();
 
   const [loading, setLoading] = useState(false);
   const [lyrics, setLyrics] = useState('');
@@ -88,7 +107,38 @@ export default function LyricsModal() {
       .finally(() => setLoading(false));
   }, [activeModal, modalData, currentTrack?.track, currentTrack?.artist, currentTrack?.id]);
 
-  const syncedLines = useMemo(() => parseSyncedLrc(syncedRaw), [syncedRaw]);
+  const exactSyncedLines = useMemo(() => parseSyncedLrc(syncedRaw), [syncedRaw]);
+
+  const cleanPlainLines = useMemo(() => {
+    if (!lyrics || /lyrics not available|please play a song first|could not load lyrics/i.test(lyrics)) {
+      return [];
+    }
+    return getLyricsLines(lyrics).filter((line) => line.trim().length > 0);
+  }, [lyrics]);
+
+  // Smart Auto-Sync fallback when a song only has plain lyrics (tracks duration & seeks proportionally)
+  const { activeSyncLines, isEstimatedSync } = useMemo(() => {
+    if (exactSyncedLines.length > 0) {
+      return { activeSyncLines: exactSyncedLines, isEstimatedSync: false };
+    }
+    if (cleanPlainLines.length >= 4) {
+      const totalDur = duration && duration > 25 ? duration : Math.max(120, cleanPlainLines.length * 4.5);
+      const intro = Math.min(8, totalDur * 0.05);
+      const outro = Math.min(8, totalDur * 0.05);
+      const usable = Math.max(20, totalDur - intro - outro);
+      const step = usable / cleanPlainLines.length;
+      return {
+        activeSyncLines: cleanPlainLines.map((text, idx) => ({
+          time: intro + idx * step,
+          text,
+        })),
+        isEstimatedSync: true,
+      };
+    }
+    return { activeSyncLines: [], isEstimatedSync: false };
+  }, [exactSyncedLines, cleanPlainLines, duration]);
+
+  const syncedLines = activeSyncLines;
 
   const isPlayingSameSong = useMemo(() => {
     if (!currentTrack?.track || !songMeta.title) return false;
@@ -100,7 +150,7 @@ export default function LyricsModal() {
 
   const activeLineIndex = useMemo(() => {
     if (!isPlayingSameSong || syncedLines.length === 0) return -1;
-    let active = -1;
+    let active = 0;
     for (let i = 0; i < syncedLines.length; i++) {
       if (currentTime >= syncedLines[i].time - 0.15) {
         active = i;
@@ -111,8 +161,14 @@ export default function LyricsModal() {
     return active;
   }, [isPlayingSameSong, syncedLines, currentTime]);
 
+  const prevActiveLineRef = useRef(-1);
+
   useEffect(() => {
-    if (!autoScroll || activeLineIndex < 0) return;
+    if (activeModal !== 'lyrics' || !autoScroll || activeLineIndex < 0) return;
+    const prevIdx = prevActiveLineRef.current;
+    prevActiveLineRef.current = activeLineIndex;
+    const jumped = Math.abs(activeLineIndex - prevIdx) >= 3 || prevIdx === -1;
+
     const rafId = requestAnimationFrame(() => {
       const container = lyricsBodyRef.current;
       const el = activeLineRef.current;
@@ -122,32 +178,13 @@ export default function LyricsModal() {
       const delta = (eRect.top - cRect.top) - (container.clientHeight / 2) + (eRect.height / 2);
       const targetTop = Math.max(0, container.scrollTop + delta);
       if (typeof container.scrollTo === 'function') {
-        container.scrollTo({ top: targetTop, behavior: 'smooth' });
+        container.scrollTo({ top: targetTop, behavior: jumped ? 'auto' : 'smooth' });
       } else {
         container.scrollTop = targetTop;
       }
     });
     return () => cancelAnimationFrame(rafId);
-  }, [activeLineIndex, autoScroll, partyMode, syncedLines.length]);
-
-  const getLyricsLines = (raw) => {
-    if (!raw) return ['Lyrics not available for this song.'];
-    const decoded = raw
-      .replace(/&quot;/g, '"')
-      .replace(/&#039;/g, "'")
-      .replace(/&apos;/g, "'")
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>');
-
-    const normalized = decoded
-      .replace(/\r\n/g, '\n')
-      .replace(/<br\s*\/?>\n?/gi, '\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
-
-    return normalized.split('\n');
-  };
+  }, [activeModal, activeLineIndex, autoScroll, partyMode, syncedLines.length]);
 
   if (activeModal !== 'lyrics') return null;
 
@@ -180,7 +217,7 @@ export default function LyricsModal() {
               </h3>
               {syncedLines.length > 0 && isPlayingSameSong && (
                 <span className="lyrics-live-badge">
-                  <i className="fas fa-wave-square"></i> LIVE SYNC
+                  <i className="fas fa-wave-square"></i> {isEstimatedSync ? 'AUTO SYNC' : 'LIVE SYNC'}
                 </span>
               )}
             </div>
