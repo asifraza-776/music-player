@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useUI } from '../../context/UIContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { useLibrary } from '../../context/LibraryContext';
@@ -11,22 +11,23 @@ function formatNumber(num) {
 }
 
 export default function ChartsView() {
-  const [chartMode, setChartMode] = useState('songs'); // 'songs' | 'artists'
   const [songRegion, setSongRegion] = useState('india'); // 'india' | 'global' | 'bhojpuri' | 'punjabi'
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'india' | 'pakistan' | 'bhojpuri'
+  const [showAllArtists, setShowAllArtists] = useState(false);
   const [topSongs, setTopSongs] = useState([]);
   const [topArtists, setTopArtists] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loadingArtists, setLoadingArtists] = useState(true);
+  const [loadingSongs, setLoadingSongs] = useState(true);
+  const songsSectionRef = useRef(null);
 
   const { setPendingArtistSearch, setCurrentView, openModal } = useUI();
   const { playMusic, addToQueue, pauseMusic, resumeMusic, currentTrack, isPlaying } = usePlayer();
   const { isTrackLiked, toggleTrackLike } = useLibrary();
 
   useEffect(() => {
-    if (chartMode !== 'artists') return;
     let cancelled = false;
     async function loadArtists() {
-      setIsLoading(true);
+      setLoadingArtists(true);
       try {
         const url = activeTab === 'all' ? '/api/charts' : `/api/charts?country=${activeTab}`;
         const res = await fetch(url);
@@ -37,18 +38,17 @@ export default function ChartsView() {
       } catch (err) {
         console.warn('Failed to load charts artists:', err);
       } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) setLoadingArtists(false);
       }
     }
     loadArtists();
     return () => { cancelled = true; };
-  }, [chartMode, activeTab]);
+  }, [activeTab]);
 
   useEffect(() => {
-    if (chartMode !== 'songs') return;
     let cancelled = false;
     async function loadSongCharts() {
-      setIsLoading(true);
+      setLoadingSongs(true);
       try {
         const res = await fetch(`/api/charts/songs?region=${songRegion}`);
         const data = await res.json();
@@ -58,12 +58,12 @@ export default function ChartsView() {
       } catch (err) {
         console.warn('Failed to load charts songs:', err);
       } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) setLoadingSongs(false);
       }
     }
     loadSongCharts();
     return () => { cancelled = true; };
-  }, [chartMode, songRegion]);
+  }, [songRegion]);
 
   const handleSelectArtist = (name) => {
     if (setPendingArtistSearch) {
@@ -80,91 +80,148 @@ export default function ChartsView() {
   }));
 
   const defaultImg = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
+  const visibleArtists = showAllArtists ? topArtists : topArtists.slice(0, 12);
 
   return (
     <div id="chartsView">
-      <div className="charts-section">
+      {/* 1. Top Artists Section (Always shown at top) */}
+      <div className="charts-section" id="chartsArtistsSection">
         <div className="section-header charts-top-header" style={{ flexWrap: 'wrap', gap: '14px' }}>
           <div className="section-title">
-            <i className="fas fa-chart-line"></i>{' '}
-            {chartMode === 'songs' ? 'Top 25 Viral Songs Charts' : 'Top Artists (India, Pakistan & Bhojpuri)'}
+            <i className="fas fa-chart-line"></i> Top Artists (India, Pakistan &amp; Bhojpuri)
           </div>
-
-          <div className="search-tabs charts-mode-tabs" style={{ marginBottom: 0, gap: '8px' }}>
-            <button
-              className={`tab-btn ${chartMode === 'songs' ? 'active' : ''}`}
-              onClick={() => setChartMode('songs')}
-              style={{ padding: '8px 18px', fontSize: '13.5px' }}
-            >
-              🔥 Top 25 Songs
-            </button>
-            <button
-              className={`tab-btn ${chartMode === 'artists' ? 'active' : ''}`}
-              onClick={() => setChartMode('artists')}
-              style={{ padding: '8px 18px', fontSize: '13.5px' }}
-            >
-              🎤 Top Artists
-            </button>
-          </div>
+          <button
+            type="button"
+            className="mini-action-btn"
+            onClick={() => songsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          >
+            <i className="fas fa-fire"></i> Top 25 Viral Songs <i className="fas fa-arrow-down"></i>
+          </button>
         </div>
 
-        {/* Sub-filters */}
-        {chartMode === 'songs' ? (
-          <div className="explore-category-bar charts-subfilter-bar" style={{ marginBottom: '20px', paddingBottom: '6px' }}>
-            {[
-              { id: 'india', label: '🇮🇳 India Top 25' },
-              { id: 'global', label: '🌍 Global Top 25' },
-              { id: 'bhojpuri', label: '🎵 Bhojpuri Top 25' },
-              { id: 'punjabi', label: '🥁 Punjabi Hits' },
-            ].map((reg) => (
-              <button
-                key={reg.id}
-                className={`explore-chip ${songRegion === reg.id ? 'active' : ''}`}
-                onClick={() => setSongRegion(reg.id)}
-              >
-                {reg.label}
-              </button>
-            ))}
-            {topSongs.length > 0 && (
-              <button
-                type="button"
-                className="mini-action-btn"
-                style={{ marginLeft: 'auto' }}
-                onClick={() => playMusic(songsQueue[0].track, songsQueue[0].artist, songsQueue[0].image, songsQueue, 0)}
-              >
-                <i className="fas fa-play"></i> Play Chart
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="explore-category-bar charts-subfilter-bar" style={{ marginBottom: '20px', paddingBottom: '6px' }}>
-            {[
-              { id: 'all', label: `🔥 All (${activeTab === 'all' ? topArtists.length : '39'})` },
-              { id: 'india', label: '🇮🇳 India' },
-              { id: 'pakistan', label: '🇵🇰 Pakistan' },
-              { id: 'bhojpuri', label: '🎵 Bhojpuri' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                className={`explore-chip ${activeTab === tab.id ? 'active' : ''}`}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="explore-category-bar charts-subfilter-bar" style={{ marginBottom: '20px', paddingBottom: '6px' }}>
+          {[
+            { id: 'all', icon: 'fa-fire', label: `All Artists (${activeTab === 'all' ? topArtists.length : '39'})` },
+            { id: 'india', icon: 'fa-flag', label: 'India' },
+            { id: 'pakistan', icon: 'fa-star-and-crescent', label: 'Pakistan' },
+            { id: 'bhojpuri', icon: 'fa-music', label: 'Bhojpuri' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              className={`explore-chip ${activeTab === tab.id ? 'active' : ''}`}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setShowAllArtists(false);
+              }}
+            >
+              <i className={`fas ${tab.icon}`}></i> {tab.label}
+            </button>
+          ))}
+        </div>
 
-        {isLoading ? (
+        {loadingArtists ? (
           <div className="charts-grid" id="chartsGrid">
             <div className="loading" style={{ display: 'block', gridColumn: '1/-1' }}>
               <div className="spinner"></div>
-              <p style={{ marginTop: '10px' }}>
-                {chartMode === 'songs' ? 'Loading live Top 25 chart...' : 'Loading top artists...'}
-              </p>
+              <p style={{ marginTop: '10px' }}>Loading top artists...</p>
             </div>
           </div>
-        ) : chartMode === 'songs' ? (
+        ) : (
+          <>
+            <div className="charts-grid" id="chartsGrid">
+              {visibleArtists.map((artist, index) => {
+                const imgUrl = artist.image || 'https://via.placeholder.com/150?text=Artist';
+                const countryFlag =
+                  artist.country === 'pakistan'
+                    ? 'Pakistan'
+                    : /bhojpuri/i.test(artist.tag || '')
+                    ? 'Bhojpuri'
+                    : 'India';
+                return (
+                  <div
+                    key={artist.name || index}
+                    className="chart-item"
+                    onClick={() => handleSelectArtist(artist.name)}
+                  >
+                    <div className="chart-rank">#{index + 1}</div>
+                    <img
+                      src={imgUrl}
+                      className="chart-img"
+                      alt={artist.name}
+                      onError={(e) => {
+                        e.target.src = 'https://via.placeholder.com/150?text=Artist';
+                      }}
+                    />
+                    <div className="chart-name">{artist.name}</div>
+                    {artist.tag && (
+                      <div style={{ fontSize: '11px', color: 'var(--neon-cyan)', marginTop: '4px', fontWeight: '500' }}>
+                        {countryFlag} • {artist.tag}
+                      </div>
+                    )}
+                    <div style={{ fontSize: '12px', color: '#a0a0b0', marginTop: '3px' }}>
+                      {formatNumber(artist.listeners || artist.playcount)} listeners
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {topArtists.length > 12 && (
+              <div className="load-more-wrap" style={{ display: 'flex', marginTop: '20px' }}>
+                <button
+                  type="button"
+                  className="load-more-btn"
+                  onClick={() => setShowAllArtists((prev) => !prev)}
+                >
+                  <span>{showAllArtists ? 'Show Fewer Artists' : `View All ${topArtists.length} Artists`}</span>
+                  <i className={`fas ${showAllArtists ? 'fa-chevron-up' : 'fa-chevron-down'}`}></i>
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* 2. Top 25 Viral Songs Charts Section (Directly below Top Artists) */}
+      <div className="charts-section" id="chartsSongsSection" ref={songsSectionRef} style={{ marginTop: '32px' }}>
+        <div className="section-header charts-top-header" style={{ flexWrap: 'wrap', gap: '14px' }}>
+          <div className="section-title">
+            <i className="fas fa-fire" style={{ color: 'var(--neon-pink)' }}></i> Top 25 Viral Songs Charts
+          </div>
+          {topSongs.length > 0 && (
+            <button
+              type="button"
+              className="smart-mix-play-btn"
+              onClick={() => playMusic(songsQueue[0].track, songsQueue[0].artist, songsQueue[0].image, songsQueue, 0)}
+            >
+              <i className="fas fa-play"></i> Play Top 25
+            </button>
+          )}
+        </div>
+
+        <div className="explore-category-bar charts-subfilter-bar" style={{ marginBottom: '20px', paddingBottom: '6px' }}>
+          {[
+            { id: 'india', icon: 'fa-fire', label: 'India Top 25' },
+            { id: 'global', icon: 'fa-globe', label: 'Global Top 25' },
+            { id: 'bhojpuri', icon: 'fa-music', label: 'Bhojpuri Top 25' },
+            { id: 'punjabi', icon: 'fa-drum', label: 'Punjabi Hits' },
+          ].map((reg) => (
+            <button
+              key={reg.id}
+              className={`explore-chip ${songRegion === reg.id ? 'active' : ''}`}
+              onClick={() => setSongRegion(reg.id)}
+            >
+              <i className={`fas ${reg.icon}`}></i> {reg.label}
+            </button>
+          ))}
+        </div>
+
+        {loadingSongs ? (
+          <div className="loading" style={{ display: 'block', padding: '30px' }}>
+            <div className="spinner"></div>
+            <p style={{ marginTop: '10px' }}>Loading live Top 25 chart...</p>
+          </div>
+        ) : (
           <div className="track-results-grid" id="chartsSongsGrid">
             {topSongs.map((song, idx) => {
               const songImg = song.image || defaultImg;
@@ -248,44 +305,6 @@ export default function ChartsView() {
                     <div className="track-play" onClick={handleChartPlay}>
                       <i className={`fas ${isThis && isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
                     </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="charts-grid" id="chartsGrid">
-            {topArtists.map((artist, index) => {
-              const imgUrl = artist.image || 'https://via.placeholder.com/150?text=Artist';
-              const countryFlag =
-                artist.country === 'pakistan'
-                  ? '🇵🇰 Pakistan'
-                  : /bhojpuri/i.test(artist.tag || '')
-                  ? '🎵 Bhojpuri'
-                  : '🇮🇳 India';
-              return (
-                <div
-                  key={artist.name || index}
-                  className="chart-item"
-                  onClick={() => handleSelectArtist(artist.name)}
-                >
-                  <div className="chart-rank">#{index + 1}</div>
-                  <img
-                    src={imgUrl}
-                    className="chart-img"
-                    alt={artist.name}
-                    onError={(e) => {
-                      e.target.src = 'https://via.placeholder.com/150?text=Artist';
-                    }}
-                  />
-                  <div className="chart-name">{artist.name}</div>
-                  {artist.tag && (
-                    <div style={{ fontSize: '11px', color: 'var(--neon-cyan)', marginTop: '4px', fontWeight: '500' }}>
-                      {countryFlag} • {artist.tag}
-                    </div>
-                  )}
-                  <div style={{ fontSize: '12px', color: '#a0a0b0', marginTop: '3px' }}>
-                    {formatNumber(artist.listeners || artist.playcount)} listeners
                   </div>
                 </div>
               );
