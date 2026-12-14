@@ -19,6 +19,51 @@
     padding: 0;
     box-sizing: border-box;
     -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    caret-color: transparent;
+}
+
+input:not([type="range"]),
+textarea,
+select,
+[contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+    caret-color: var(--neon-cyan, #00f2fe);
+}
+
+button,
+[role="button"],
+a,
+.track-play,
+.main-play-btn,
+.now-playing-modal-play-btn,
+.ctrl-btn,
+.ctrl-sub-btn,
+.player-action-btn,
+.nav-btn,
+.tab-btn,
+.explore-chip,
+.track-item,
+.collection-card,
+.album-card,
+.chart-item,
+.live-radio-card,
+.close-modal,
+.close-player,
+.yt-link {
+    cursor: pointer;
+    caret-color: transparent !important;
+}
+
+button:focus,
+[role="button"]:focus,
+a:focus,
+i:focus,
+div:focus,
+input[type="range"]:focus {
+    outline: none !important;
 }
 
 html {
@@ -5302,30 +5347,7 @@ body.player-active .modal-overlay.lyrics-party-overlay,
     }
 }
 
-.player-drag-handle {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    padding: 0 0 4px;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-}
-
-.player-drag-pill {
-    width: 34px;
-    height: 3.5px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.28);
-    transition: background 0.2s ease, width 0.2s ease, box-shadow 0.2s ease;
-}
-
-.player-drag-handle:hover .player-drag-pill,
-.player-drag-handle:active .player-drag-pill {
-    width: 44px;
-    background: var(--neon-cyan);
-    box-shadow: 0 0 10px rgba(0, 242, 254, 0.55);
-}
+/* Top drag-pill horizontal line removed for cleaner mini-player top bar */
 
 .player-expand-hint-bubble {
     position: absolute;

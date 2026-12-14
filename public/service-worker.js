@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v59-drama-ost-hub';
+const CACHE_NAME = 'melodysphere-v60-clean-cursor-no-drag-line';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

@@ -158,18 +158,6 @@ export default function MusicPlayer() {
         </button>
       )}
       <div className="player-content">
-        <div
-          className="player-drag-handle"
-          onClick={openNowPlayingWithDismiss}
-          title="Tap or swipe up for Full Player"
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') openNowPlayingWithDismiss();
-          }}
-        >
-          <span className="player-drag-pill"></span>
-        </div>
         {/* Full Width Progress Bar Row */}
         <div className="player-progress-wrap" id="mobileProgressRow">
           <span id="currentTime">
