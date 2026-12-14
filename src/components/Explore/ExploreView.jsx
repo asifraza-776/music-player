@@ -3,6 +3,7 @@ import { useUI } from '../../context/UIContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { useLibrary, userApiFetch } from '../../context/LibraryContext';
 import { useAuth } from '../../context/AuthContext';
+import { isTrackPlayingMatch } from '../../utils/trackMatch';
 
 export default function ExploreView() {
   const [activeCategory, setActiveCategory] = useState('All');
@@ -286,17 +287,11 @@ export default function ExploreView() {
     id: s.id || '',
   }));
 
-  const isTrackMatch = (title) => {
-    if (!currentTrack || !title) return false;
-    const t = title.toLowerCase().trim();
-    return (
-      (currentTrack.track || '').toLowerCase().trim() === t ||
-      (currentTrack.sourceTitle || '').toLowerCase().trim() === t
-    );
-  };
+  const isTrackMatch = (title, artist = '', id = '') =>
+    isTrackPlayingMatch(currentTrack, { id, track: title, artist });
 
   const handlePlaySong = (song, queue, idx) => {
-    const isCurrent = isTrackMatch(song.title || song.track);
+    const isCurrent = isTrackMatch(song.title || song.track, song.artist, song.id);
     if (isCurrent) {
       if (isPlaying) {
         pauseMusic();
@@ -318,7 +313,7 @@ export default function ExploreView() {
   };
 
   const renderSongItem = (song, idx, queue) => {
-    const isThis = isTrackMatch(song.title);
+    const isThis = isTrackMatch(song.title, song.artist, song.id);
     const liked = isTrackLiked(song.title, song.artist);
     const songImg =
       song.image ||
@@ -488,7 +483,7 @@ export default function ExploreView() {
               </div>
               <div className="recent-played-strip">
                 {recentlyPlayed.map((item, idx) => {
-                  const isThis = isTrackMatch(item.track);
+                  const isThis = isTrackMatch(item.track, item.artist, item.id);
                   const img =
                     item.image ||
                     'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';

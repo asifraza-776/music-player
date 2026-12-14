@@ -943,7 +943,57 @@ async function fetchRelatedTracksForResults(exactResults, rawSaavnPool, fullQuer
     }
   }
 
-  return related.slice(0, targetCount);
+  return dedupeSameRecordings(related).slice(0, targetCount);
+}
+
+function getVersionSignature(title) {
+  const raw = decodeHtml(title || '').toLowerCase();
+  const base = fuzzyTrackKey(raw);
+  const versionTags = [];
+  if (/\bsad\b/.test(raw)) versionTags.push('sad');
+  if (/\bfemale\b/.test(raw)) versionTags.push('female');
+  if (/\bmale\b/.test(raw)) versionTags.push('male');
+  if (/\bunplugged\b/.test(raw)) versionTags.push('unplugged');
+  if (/\breprise\b/.test(raw)) versionTags.push('reprise');
+  if (/\bacoustic\b/.test(raw)) versionTags.push('acoustic');
+  if (/\b(lofi|lo-fi)\b/.test(raw)) versionTags.push('lofi');
+  if (/\b(slowed|reverb)\b/.test(raw)) versionTags.push('slowed');
+  if (/\bremix\b/.test(raw)) versionTags.push('remix');
+  return `${base}||${versionTags.sort().join(',')}`;
+}
+
+function dedupeSameRecordings(items) {
+  const kept = [];
+  for (const item of items || []) {
+    const titleVal = item?.name || item?.title || '';
+    if (!titleVal) continue;
+    const sig = getVersionSignature(titleVal);
+    const dur = parseInt(item.duration || 0, 10) || 0;
+    const artNorm = fuzzyTrackKey(item.artist || '');
+    const firstArt = fuzzyTrackKey(String(item.artist || '').split(/,|&|\bfeat\.?\b|\bft\.?\b/i)[0]);
+    const albNorm = fuzzyTrackKey(String(item.album || '').replace(/\s*-\s*single$/i, ''));
+
+    const isDup = kept.some((k) => {
+      const kSig = getVersionSignature(k.name || k.title);
+      if (sig !== kSig) return false;
+
+      const kDur = parseInt(k.duration || 0, 10) || 0;
+      const kArtNorm = fuzzyTrackKey(k.artist || '');
+      const kFirstArt = fuzzyTrackKey(String(k.artist || '').split(/,|&|\bfeat\.?\b|\bft\.?\b/i)[0]);
+      const kAlbNorm = fuzzyTrackKey(String(k.album || '').replace(/\s*-\s*single$/i, ''));
+
+      // Same recording uploaded separately under singer vs composer (e.g., 487s vs 487s)
+      if (dur > 0 && kDur > 0 && Math.abs(dur - kDur) <= 4) return true;
+      // Same song across compilations by overlapping primary artist
+      if (firstArt && kFirstArt && (kArtNorm.includes(firstArt) || artNorm.includes(kFirstArt))) return true;
+      // Same version inside identical album base
+      if (albNorm && kAlbNorm && albNorm === kAlbNorm) return true;
+      return false;
+    });
+
+    if (!isDup) kept.push(item);
+  }
+  return kept;
 }
 
 app.get("/api/track/search", async (req, res) => {
@@ -1110,7 +1160,7 @@ app.get("/api/track/search", async (req, res) => {
       }
     }
 
-    results = results.map(({ _plays, _itScore, ...rest }) => rest);
+    results = dedupeSameRecordings(results.map(({ _plays, _itScore, ...rest }) => rest));
 
     const exactCount = results.length;
     let relatedCount = 0;
@@ -1121,9 +1171,11 @@ app.get("/api/track/search", async (req, res) => {
         fullQuery,
         Math.min(12, 20 - exactCount)
       );
-      relatedCount = relatedTracks.length;
+      const dedupedCombined = dedupeSameRecordings([...results, ...relatedTracks]);
+      const finalRelated = dedupedCombined.slice(results.length);
+      relatedCount = finalRelated.length;
       if (relatedCount > 0) {
-        results = [...results, ...relatedTracks];
+        results = dedupedCombined;
       }
     }
 

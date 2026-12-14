@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useUI } from '../../context/UIContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { useLibrary } from '../../context/LibraryContext';
+import { isTrackPlayingMatch } from '../../utils/trackMatch';
 
 function formatNumber(num) {
   if (!num || num === 0) return '0';
@@ -246,11 +247,11 @@ export default function ChartsView() {
               const songImg = song.image || defaultImg;
               const artistName = song.artist || 'Unknown Artist';
               const liked = isTrackLiked(song.name, artistName);
-              const tLower = (song.name || '').toLowerCase().trim();
-              const isThis =
-                currentTrack &&
-                ((currentTrack.track || '').toLowerCase().trim() === tLower ||
-                  (currentTrack.sourceTitle || '').toLowerCase().trim() === tLower);
+              const isThis = isTrackPlayingMatch(currentTrack, {
+                id: song.id,
+                track: song.name,
+                artist: artistName,
+              });
 
               const handleChartPlay = () => {
                 if (isThis) {

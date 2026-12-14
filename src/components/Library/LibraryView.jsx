@@ -4,6 +4,7 @@ import { usePlayer } from '../../context/PlayerContext';
 import { useUI } from '../../context/UIContext';
 import { useAuth } from '../../context/AuthContext';
 import { listOfflineTracks, removeOfflineTrack } from '../../utils/offlineCache';
+import { isTrackPlayingMatch } from '../../utils/trackMatch';
 
 export default function LibraryView() {
   const [activeTab, setActiveTab] = useState('songs');
@@ -200,11 +201,11 @@ export default function LibraryView() {
               likedTracks.map((item, index) => {
                 const query = `${item.track} ${item.artist}`;
                 const songImg = item.image || defaultImg;
-                const tLower = (item.track || '').toLowerCase().trim();
-                const isThis =
-                  currentTrack &&
-                  ((currentTrack.track || '').toLowerCase().trim() === tLower ||
-                    (currentTrack.sourceTitle || '').toLowerCase().trim() === tLower);
+                const isThis = isTrackPlayingMatch(currentTrack, {
+                  id: item.id,
+                  track: item.track,
+                  artist: item.artist,
+                });
 
                 const handleTrackClick = () => {
                   if (isThis) {
@@ -529,11 +530,11 @@ export default function LibraryView() {
             ) : (
               offlineTracks.map((item, index) => {
                 const songImg = item.image || defaultImg;
-                const tLower = (item.track || '').toLowerCase().trim();
-                const isThis =
-                  currentTrack &&
-                  ((currentTrack.track || '').toLowerCase().trim() === tLower ||
-                    (currentTrack.sourceTitle || '').toLowerCase().trim() === tLower);
+                const isThis = isTrackPlayingMatch(currentTrack, {
+                  id: item.id,
+                  track: item.track,
+                  artist: item.artist,
+                });
                 const sizeMb = item.sizeBytes ? `${(item.sizeBytes / (1024 * 1024)).toFixed(1)} MB` : 'Cached';
 
                 const handleOfflineClick = () => {

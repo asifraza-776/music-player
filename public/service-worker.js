@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v60-clean-cursor-no-drag-line';
+const CACHE_NAME = 'melodysphere-v61-no-duplicate-songs';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

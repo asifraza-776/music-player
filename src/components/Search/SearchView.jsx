@@ -3,6 +3,7 @@ import { usePlayer } from '../../context/PlayerContext';
 import { useLibrary, userApiFetch } from '../../context/LibraryContext';
 import { useUI } from '../../context/UIContext';
 import { useAuth } from '../../context/AuthContext';
+import { isTrackPlayingMatch } from '../../utils/trackMatch';
 
 function formatNumber(num) {
   if (!num || num === 0) return '0';
@@ -1223,10 +1224,11 @@ export default function SearchView() {
                       const trackImg = track.image || resultsData.data.artist.image || '';
                       const query = `${track.name} ${artistName}`;
                       const liked = isTrackLiked(track.name, artistName);
-                      const tLower = (track.name || '').toLowerCase().trim();
-                      const isThis =
-                        (currentTrack?.track || '').toLowerCase().trim() === tLower ||
-                        (currentTrack?.sourceTitle || '').toLowerCase().trim() === tLower;
+                      const isThis = isTrackPlayingMatch(currentTrack, {
+                        id: track.id,
+                        track: track.name,
+                        artist: artistName,
+                      });
                       const trackQueue = resultsData.data.top_tracks.map((t) => ({
                         track: t.name,
                         artist: t.artist || resultsData.data.artist.name,
@@ -1434,10 +1436,11 @@ export default function SearchView() {
                     const liked = isTrackLiked(trackName, artistName);
                     const trackImg =
                       track.image || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
-                    const tLower = (trackName || '').toLowerCase().trim();
-                    const isThis =
-                      (currentTrack?.track || '').toLowerCase().trim() === tLower ||
-                      (currentTrack?.sourceTitle || '').toLowerCase().trim() === tLower;
+                    const isThis = isTrackPlayingMatch(currentTrack, {
+                      id: track.id,
+                      track: trackName,
+                      artist: artistName,
+                    });
                     const handlePlayTrackResult = () => {
                       if (isThis) {
                         if (isPlaying) pauseMusic();
