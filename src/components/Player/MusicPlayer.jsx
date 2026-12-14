@@ -40,12 +40,41 @@ export default function MusicPlayer() {
   const [isDragging, setIsDragging] = useState(false);
   const [dragProgress, setDragProgress] = useState(0);
   const [imgError, setImgError] = useState(false);
+  const [showExpandHint, setShowExpandHint] = useState(false);
   const draggingRef = React.useRef(false);
   const touchSwipeRef = React.useRef(null);
 
   useEffect(() => {
     setImgError(false);
   }, [currentTrack?.image]);
+
+  useEffect(() => {
+    if (!isPlayerVisible || !currentTrack) return;
+    try {
+      if (localStorage.getItem('ms_player_expand_hint_seen') === '1') return;
+    } catch {
+      return;
+    }
+    setShowExpandHint(true);
+    const timer = setTimeout(() => {
+      setShowExpandHint(false);
+      try {
+        localStorage.setItem('ms_player_expand_hint_seen', '1');
+      } catch {}
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [isPlayerVisible, currentTrack?.track]);
+
+  const openNowPlayingWithDismiss = () => {
+    if (!currentTrack) return;
+    if (showExpandHint) {
+      setShowExpandHint(false);
+      try {
+        localStorage.setItem('ms_player_expand_hint_seen', '1');
+      } catch {}
+    }
+    openModal('nowPlaying');
+  };
 
   const liked = currentTrack?.track ? isTrackLiked(currentTrack.track, currentTrack.artist || '') : false;
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
@@ -102,7 +131,7 @@ export default function MusicPlayer() {
         playPrevious();
       }
     } else if (dy < -48 && Math.abs(dy) > Math.abs(dx) * 1.3 && currentTrack) {
-      openModal('nowPlaying');
+      openNowPlayingWithDismiss();
     }
   };
 
@@ -118,7 +147,29 @@ export default function MusicPlayer() {
           : 'none',
       }}
     >
+      {showExpandHint && currentTrack && (
+        <button
+          type="button"
+          className="player-expand-hint-bubble"
+          onClick={openNowPlayingWithDismiss}
+        >
+          <i className="fas fa-arrow-up"></i>
+          <span>Tap cover or swipe up for Full Player</span>
+        </button>
+      )}
       <div className="player-content">
+        <div
+          className="player-drag-handle"
+          onClick={openNowPlayingWithDismiss}
+          title="Tap or swipe up for Full Player"
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') openNowPlayingWithDismiss();
+          }}
+        >
+          <span className="player-drag-pill"></span>
+        </div>
         {/* Full Width Progress Bar Row */}
         <div className="player-progress-wrap" id="mobileProgressRow">
           <span id="currentTime">
@@ -167,8 +218,8 @@ export default function MusicPlayer() {
             <div
               className="now-playing-icon"
               id="nowPlayingIconWrap"
-              onClick={() => currentTrack && openModal('nowPlaying')}
-              title="Tap to enlarge song artwork"
+              onClick={openNowPlayingWithDismiss}
+              title="Tap to open Full Player & Artwork"
               style={{ cursor: currentTrack ? 'pointer' : 'default' }}
             >
               <img
@@ -189,10 +240,21 @@ export default function MusicPlayer() {
                 id="playerDefaultIcon"
                 style={{ display: currentTrack?.image && !imgError ? 'none' : 'block' }}
               ></i>
+              {currentTrack && (
+                <>
+                  <span className="now-playing-expand-badge" aria-hidden="true">
+                    <i className="fas fa-chevron-up"></i>
+                  </span>
+                  <span className="now-playing-hover-scrim" aria-hidden="true">
+                    <i className="fas fa-expand-alt"></i>
+                  </span>
+                </>
+              )}
             </div>
             <div
               className="now-playing-info"
-              onClick={() => currentTrack && openModal('nowPlaying')}
+              onClick={openNowPlayingWithDismiss}
+              title="Tap to open Full Player"
               style={{ cursor: currentTrack ? 'pointer' : 'default' }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
