@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v52-player-tap-cues';
+const CACHE_NAME = 'melodysphere-v53-official-ost-priority';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

@@ -939,9 +939,15 @@ app.get("/api/track/search", async (req, res) => {
       )
     );
 
-    // Deduplicate songs by title + album to avoid repetitive compilation rows
+    // Deduplicate JioSaavn songs by title + album to avoid repetitive compilation rows
     const seen = new Set();
-    let results = [];
+    const saavnResults = [];
+    const maxSaavnPlays = relevantRaw.reduce((max, s) => {
+      if (isLowQualityVariant(s, fullQuery)) return max;
+      const p = parseInt(s.play_count || 0, 10) || 0;
+      return p > max ? p : max;
+    }, 0);
+
     for (const s of relevantRaw) {
       const title = decodeHtml(s.song || s.title || '').trim();
       const artistName = decodeHtml(s.singers || s.primary_artists || s.music || '').trim();
@@ -950,7 +956,7 @@ app.get("/api/track/search", async (req, res) => {
 
       if (title && !seen.has(key)) {
         seen.add(key);
-        results.push({
+        saavnResults.push({
           name: title,
           artist: artistName || artist || 'Unknown Artist',
           album: albumName,
@@ -959,13 +965,16 @@ app.get("/api/track/search", async (req, res) => {
           image: toHdImage(s.image),
           has_lyrics: s.has_lyrics === 'true',
           id: s.id,
+          _plays: parseInt(s.play_count || 0, 10) || 0,
           isRelated: false
         });
       }
     }
 
-    // Fallback to Smart iTunes Search + YouTube if JioSaavn has no relevant matches
-    if (results.length === 0) {
+    let results = saavnResults;
+
+    // Query Smart iTunes Search whenever JioSaavn has no hits OR only low-play (<500k) covers/regional gaps
+    if (saavnResults.length === 0 || maxSaavnPlays < 500000) {
       const wordsNoSingle = normTrackTitle(track).split(' ').filter((w) => w.length >= 2);
       const collapsedWords = wordsNoSingle.map((w) => w.replace(/(.)\1+/g, '$1'));
       const itunesTerms = [
@@ -995,13 +1004,33 @@ app.get("/api/track/search", async (req, res) => {
           })
         );
 
-        for (const batch of itBatches) {
-          for (const t of batch) {
-            if (!t?.trackName) continue;
+        const renownedNames = TOP_DESI_ARTISTS.map((a) => fuzzyTrackKey(a.name));
+        itBatches.forEach((batch, batchIdx) => {
+          batch.forEach((t, itemIdx) => {
+            if (!t?.trackName) return;
             const key = `${t.trackName.toLowerCase().trim()}|${(t.artistName || '').toLowerCase().trim()}`;
-            if (itunesSeen.has(key)) continue;
-            if (!isTrackRelevant(t.trackName, t.collectionName || '', t.artistName || '', fullQuery)) continue;
+            if (itunesSeen.has(key)) return;
+            if (!isTrackRelevant(t.trackName, t.collectionName || '', t.artistName || '', fullQuery)) return;
             itunesSeen.add(key);
+
+            const titleLower = fuzzyTrackKey(t.trackName);
+            const artistLower = fuzzyTrackKey(t.artistName || '');
+            const qFirstWord = fuzzyTrackKey(wordsNoSingle[0] || '');
+            const qSecondWord = fuzzyTrackKey(wordsNoSingle[1] || '');
+            let rankScore = (batchIdx === 0 ? 18 : 6) - itemIdx * 0.8;
+            if (qFirstWord && titleLower.startsWith(qFirstWord)) rankScore += 10;
+            if (qSecondWord && titleLower.includes(qSecondWord)) rankScore += 5;
+            if (/\b(original score|ost|soundtrack|from\s+["'])/i.test(`${t.trackName} ${t.collectionName || ''}`)) {
+              rankScore += 18;
+            }
+            if (renownedNames.some((rn) => rn && artistLower.includes(rn))) {
+              rankScore += 16;
+            }
+            if (isLowQualityVariant({ song: t.trackName, album: t.collectionName || '', singers: t.artistName || '' }, fullQuery)) {
+              rankScore -= 25;
+            }
+            rankScore -= titleLower.length * 0.01;
+
             itTracks.push({
               name: t.trackName,
               artist: t.artistName || artist || 'Unknown Artist',
@@ -1011,34 +1040,53 @@ app.get("/api/track/search", async (req, res) => {
               image: t.artworkUrl100 ? t.artworkUrl100.replace('100x100', '600x600') : null,
               has_lyrics: false,
               id: String(t.trackId || ''),
+              _itScore: rankScore,
               isRelated: false
             });
-          }
-        }
+          });
+        });
       } catch (itErr) {
         console.warn("iTunes track fallback error:", itErr.message);
       }
 
       if (itTracks.length > 0) {
-        const qFirstWord = wordsNoSingle[0] || '';
-        const qSecondWord = wordsNoSingle[1] || '';
-        itTracks.sort((a, b) => {
-          const scoreTitle = (item) => {
-            const tLow = fuzzyTrackKey(item.name || '');
-            let s = 0;
-            if (qFirstWord && tLow.startsWith(fuzzyTrackKey(qFirstWord))) s += 10;
-            if (qSecondWord && tLow.includes(fuzzyTrackKey(qSecondWord))) s += 5;
-            s -= tLow.length * 0.01;
-            return s;
-          };
-          return scoreTitle(b) - scoreTitle(a);
-        });
-        results = itTracks.slice(0, 20);
-      } else {
+        itTracks.sort((a, b) => b._itScore - a._itScore);
+        // Merge official iTunes hits first, then clean unique JioSaavn matches (filtering out low-play DJ/slowed clutter)
+        const merged = [];
+        const seenTitleArt = new Set();
+        const firstArt = (str) => String(str || '').split(/,|&|\bfeat\.?\b|\bft\.?\b/i)[0].trim();
+        const addMerged = (item) => {
+          const clean = { ...item };
+          delete clean._itScore;
+          delete clean._plays;
+          const k = `${fuzzyTrackKey(clean.name)}|||${fuzzyTrackKey(firstArt(clean.artist))}`;
+          if (seenTitleArt.has(k)) return;
+          seenTitleArt.add(k);
+          merged.push(clean);
+        };
+
+        for (const item of itTracks) {
+          if (!isLowQualityVariant({ song: item.name, album: item.album, singers: item.artist }, fullQuery)) {
+            addMerged(item);
+          }
+        }
+        for (const item of saavnResults) {
+          if (!isLowQualityVariant({ song: item.name, album: item.album, singers: item.artist }, fullQuery)) {
+            addMerged(item);
+          }
+        }
+        if (merged.length === 0) {
+          for (const item of itTracks) addMerged(item);
+          for (const item of saavnResults) addMerged(item);
+        }
+        results = merged.slice(0, 16);
+      } else if (saavnResults.length === 0) {
         const ytTracks = await searchYouTubeTracks(fullQuery, 10);
         results = ytTracks.map((t) => ({ ...t, isRelated: false }));
       }
     }
+
+    results = results.map(({ _plays, _itScore, ...rest }) => rest);
 
     const exactCount = results.length;
     let relatedCount = 0;
@@ -1143,6 +1191,8 @@ app.get("/api/saavn/search", async (req, res) => {
   try {
     const rawQuery = (req.query.q || "").trim();
     const requestedId = (req.query.id || "").trim();
+    const requestedTitle = (req.query.title || "").trim();
+    const requestedArtist = (req.query.artist || "").trim();
     if (!rawQuery && !requestedId) return res.status(400).json({ error: "Missing query or id" });
 
     console.log(`🎶 JioSaavn resolving stream: ${rawQuery}${requestedId ? ` [id=${requestedId}]` : ''}`);
@@ -1162,17 +1212,38 @@ app.get("/api/saavn/search", async (req, res) => {
       } catch (e) {}
     }
 
-    // 2. Smart multi-query search + strict relevance gate so unrelated Saavn songs allow YouTube fallback
+    // 2. Smart multi-query search + strict title & artist gate so copycats/partial hits don't hijack real OSTs
     if (!song && rawQuery && !requestedId.startsWith('yt_')) {
       const ranked = await searchSaavnSmart(rawQuery, '', 20);
-      const relevant = ranked.filter((s) =>
-        isTrackRelevant(
-          decodeHtml(s.song || s.title || ''),
-          decodeHtml(s.album || ''),
-          decodeHtml(s.singers || s.primary_artists || s.music || ''),
-          rawQuery
-        )
-      );
+      const rawArtistWords = fuzzyTrackKey(requestedArtist)
+        .split(' ')
+        .filter((w) => w.length >= 2 && !['feat', 'featuring', 'with', 'and', 'unknown', 'various', 'artist', 'youtube', 'audio'].includes(w));
+      const longArtistWords = rawArtistWords.filter((w) => w.length >= 4);
+      const artistWords = longArtistWords.length > 0 ? longArtistWords : rawArtistWords;
+
+      const reqTitleNorm = normTrackTitle(requestedTitle);
+      const reqTitleWords = fuzzyTrackKey(requestedTitle).split(' ').filter((w) => w.length >= 3);
+
+      const relevant = ranked.filter((s) => {
+        const sTitle = decodeHtml(s.song || s.title || '');
+        const singers = decodeHtml(s.singers || s.primary_artists || s.music || '');
+        const album = decodeHtml(s.album || '');
+        const titleOk = isTrackRelevant(sTitle, album, singers, requestedTitle || rawQuery);
+        if (!titleOk) return false;
+
+        if (reqTitleWords.length >= 2) {
+          const candTitleKey = fuzzyTrackKey(`${sTitle} ${album}`);
+          const matchedTitleWords = reqTitleWords.filter((tw) => candTitleKey.includes(tw)).length;
+          if (matchedTitleWords < 2 && !candTitleKey.includes(fuzzyTrackKey(reqTitleNorm))) return false;
+        }
+
+        if (artistWords.length > 0) {
+          const saavnArtistKey = fuzzyTrackKey(singers);
+          const artistMatched = artistWords.some((aw) => saavnArtistKey.includes(aw));
+          if (!artistMatched) return false;
+        }
+        return true;
+      });
       const playable = relevant.filter(s => !!(s.encrypted_media_url || (s.more_info && s.more_info.encrypted_media_url)));
       if (playable.length > 0) {
         song = playable[0];
