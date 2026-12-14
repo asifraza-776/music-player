@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v57-charts-artists-and-songs';
+const CACHE_NAME = 'melodysphere-v58-wrapped-and-refresh-feed';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

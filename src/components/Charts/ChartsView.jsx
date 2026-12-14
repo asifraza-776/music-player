@@ -18,9 +18,10 @@ export default function ChartsView() {
   const [topArtists, setTopArtists] = useState([]);
   const [loadingArtists, setLoadingArtists] = useState(true);
   const [loadingSongs, setLoadingSongs] = useState(true);
+  const [isRefreshingSongs, setIsRefreshingSongs] = useState(false);
   const songsSectionRef = useRef(null);
 
-  const { setPendingArtistSearch, setCurrentView, openModal } = useUI();
+  const { setPendingArtistSearch, setCurrentView, openModal, showToast } = useUI();
   const { playMusic, addToQueue, pauseMusic, resumeMusic, currentTrack, isPlaying } = usePlayer();
   const { isTrackLiked, toggleTrackLike } = useLibrary();
 
@@ -45,24 +46,29 @@ export default function ChartsView() {
     return () => { cancelled = true; };
   }, [activeTab]);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function loadSongCharts() {
-      setLoadingSongs(true);
-      try {
-        const res = await fetch(`/api/charts/songs?region=${songRegion}`);
-        const data = await res.json();
-        if (!cancelled && data.success && Array.isArray(data.songs)) {
-          setTopSongs(data.songs);
+  const loadSongCharts = async (isRefresh = false) => {
+    if (isRefresh) setIsRefreshingSongs(true);
+    else setLoadingSongs(true);
+    try {
+      const url = `/api/charts/songs?region=${songRegion}${isRefresh ? `&refresh=1&_t=${Date.now()}` : ''}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (data.success && Array.isArray(data.songs)) {
+        setTopSongs(data.songs);
+        if (isRefresh) {
+          showToast?.('Charts Refreshed!', `Loaded latest ${songRegion.toUpperCase()} Top 25`, 'success');
         }
-      } catch (err) {
-        console.warn('Failed to load charts songs:', err);
-      } finally {
-        if (!cancelled) setLoadingSongs(false);
       }
+    } catch (err) {
+      console.warn('Failed to load charts songs:', err);
+    } finally {
+      setLoadingSongs(false);
+      setIsRefreshingSongs(false);
     }
-    loadSongCharts();
-    return () => { cancelled = true; };
+  };
+
+  useEffect(() => {
+    loadSongCharts(false);
   }, [songRegion]);
 
   const handleSelectArtist = (name) => {
@@ -188,15 +194,27 @@ export default function ChartsView() {
           <div className="section-title">
             <i className="fas fa-fire" style={{ color: 'var(--neon-pink)' }}></i> Top 25 Viral Songs Charts
           </div>
-          {topSongs.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <button
               type="button"
-              className="smart-mix-play-btn"
-              onClick={() => playMusic(songsQueue[0].track, songsQueue[0].artist, songsQueue[0].image, songsQueue, 0)}
+              className="mini-action-btn"
+              onClick={() => loadSongCharts(true)}
+              disabled={isRefreshingSongs}
+              title="Fetch latest live charts"
             >
-              <i className="fas fa-play"></i> Play Top 25
+              <i className={`fas fa-sync-alt ${isRefreshingSongs ? 'fa-spin' : ''}`}></i>{' '}
+              {isRefreshingSongs ? 'Refreshing...' : 'Refresh'}
             </button>
-          )}
+            {topSongs.length > 0 && (
+              <button
+                type="button"
+                className="smart-mix-play-btn"
+                onClick={() => playMusic(songsQueue[0].track, songsQueue[0].artist, songsQueue[0].image, songsQueue, 0)}
+              >
+                <i className="fas fa-play"></i> Play Top 25
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="explore-category-bar charts-subfilter-bar" style={{ marginBottom: '20px', paddingBottom: '6px' }}>

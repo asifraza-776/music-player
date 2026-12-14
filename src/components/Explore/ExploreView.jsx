@@ -20,8 +20,9 @@ export default function ExploreView() {
   const [visiblePlaylistsCount, setVisiblePlaylistsCount] = useState(8);
   const [visibleAlbumsCount, setVisibleAlbumsCount] = useState(8);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const { openModal, setCurrentView, setPendingArtistSearch } = useUI();
+  const { openModal, showToast, setCurrentView, setPendingArtistSearch } = useUI();
   const {
     playMusic,
     playRadioStation,
@@ -69,35 +70,42 @@ export default function ExploreView() {
     { label: 'Devotional & Sufi', text: 'Devotional & Sufi', icon: 'fa-om' },
   ];
 
-  useEffect(() => {
-    async function loadExplore() {
-      setIsLoading(true);
-      try {
-        const [res, radioRes] = await Promise.all([
-          fetch('/api/saavn/featured'),
-          fetch('/api/radio/stations').catch(() => null),
-        ]);
-        const data = await res.json();
-        if (data.success) {
-          setPopularSongs(data.popularSongs || []);
-          setRecentSongs(data.recentSongs || []);
-          setBhojpuriSongs(data.bhojpuriSongs || []);
-          setAllPlaylists(data.playlists || []);
-          setAllAlbums(data.albums || []);
+  const loadExploreFeed = async (isRefresh = false) => {
+    if (isRefresh) setIsRefreshing(true);
+    else setIsLoading(true);
+    try {
+      const featuredUrl = isRefresh ? `/api/saavn/featured?refresh=1&shuffle=1&_t=${Date.now()}` : '/api/saavn/featured';
+      const [res, radioRes] = await Promise.all([
+        fetch(featuredUrl),
+        isRefresh ? Promise.resolve(null) : fetch('/api/radio/stations').catch(() => null),
+      ]);
+      const data = await res.json();
+      if (data.success) {
+        setPopularSongs(data.popularSongs || []);
+        setRecentSongs(data.recentSongs || []);
+        setBhojpuriSongs(data.bhojpuriSongs || []);
+        setAllPlaylists(data.playlists || []);
+        setAllAlbums(data.albums || []);
+        if (isRefresh) {
+          showToast?.('Fresh Feed Loaded!', 'Rotated new trending tracks to the top', 'success');
         }
-        if (radioRes) {
-          const rData = await radioRes.json().catch(() => ({}));
-          if (rData.success && Array.isArray(rData.stations)) {
-            setRadioStations(rData.stations);
-          }
-        }
-      } catch (err) {
-        console.warn('Failed to load explore:', err);
-      } finally {
-        setIsLoading(false);
       }
+      if (radioRes) {
+        const rData = await radioRes.json().catch(() => ({}));
+        if (rData.success && Array.isArray(rData.stations)) {
+          setRadioStations(rData.stations);
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to load explore:', err);
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
     }
-    loadExplore();
+  };
+
+  useEffect(() => {
+    loadExploreFeed(false);
   }, []);
 
   const getSmartMixConfig = () => {
@@ -544,10 +552,21 @@ export default function ExploreView() {
 
           {/* 1. Popular Songs Section */}
           <div className="music-section" id="explorePopularSection">
-            <div className="section-header">
+            <div className="section-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
               <div className="section-title">
                 <i className="fas fa-fire" style={{ color: 'var(--neon-pink)' }}></i> Popular Songs
               </div>
+              <button
+                type="button"
+                id="exploreRefreshBtn"
+                className="mini-action-btn"
+                onClick={() => loadExploreFeed(true)}
+                disabled={isRefreshing}
+                title="Rotate and load fresh trending songs"
+              >
+                <i className={`fas fa-sync-alt ${isRefreshing ? 'fa-spin' : ''}`}></i>{' '}
+                {isRefreshing ? 'Refreshing...' : 'Refresh Feed'}
+              </button>
             </div>
 
             <div className="track-results-grid" id="explorePopularGrid">

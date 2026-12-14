@@ -1200,15 +1200,16 @@ app.get("/api/charts", (req, res) => {
   }
 });
 
-// Live Top 25 Songs Charts (iTunes India/Global RSS + JioSaavn Regional Top Charts, 30-min cache)
+// Live Top 25 Songs Charts (iTunes India/Global RSS + JioSaavn Regional Top Charts, 15-min cache)
 const chartsSongsCache = new Map();
 app.get("/api/charts/songs", async (req, res) => {
   try {
     const region = (req.query.region || 'india').toLowerCase();
+    const forceRefresh = req.query.refresh === '1';
     const now = Date.now();
     const cached = chartsSongsCache.get(region);
-    if (cached && cached.expiresAt > now) {
-      return res.json({ success: true, region, songs: cached.songs });
+    if (!forceRefresh && cached && cached.expiresAt > now) {
+      return res.json({ success: true, region, songs: cached.songs, updatedAt: cached.updatedAt });
     }
 
     let songs = [];
@@ -1266,9 +1267,9 @@ app.get("/api/charts/songs", async (req, res) => {
     }
 
     if (songs.length > 0) {
-      chartsSongsCache.set(region, { songs, expiresAt: now + 30 * 60 * 1000 });
+      chartsSongsCache.set(region, { songs, updatedAt: now, expiresAt: now + 15 * 60 * 1000 });
     }
-    res.json({ success: true, region, songs });
+    res.json({ success: true, region, songs, updatedAt: now });
   } catch (err) {
     console.error("Charts songs error:", err.message);
     res.status(500).json({ success: false, error: err.message });
@@ -2907,9 +2908,10 @@ let exploreSongsCache = {
   expiresAt: 0
 };
 
-async function getExploreSongs() {
+async function getExploreSongs(forceRefresh = false) {
   const now = Date.now();
   if (
+    !forceRefresh &&
     exploreSongsCache.expiresAt > now &&
     exploreSongsCache.popularSongs.length > 0 &&
     exploreSongsCache.recentSongs.length > 0 &&
@@ -2962,7 +2964,7 @@ async function getExploreSongs() {
       popularSongs: finalPopular,
       recentSongs: finalRecent,
       bhojpuriSongs: finalBhojpuri,
-      expiresAt: now + 60 * 60 * 1000 // 1 hour TTL
+      expiresAt: now + 15 * 60 * 1000 // 15 min TTL
     };
 
     return {
@@ -2980,10 +2982,32 @@ async function getExploreSongs() {
   }
 }
 
+function rotateOrShuffleSongs(list, shouldShuffle = false, salt = 0) {
+  if (!Array.isArray(list) || list.length <= 1) return list || [];
+  const copy = [...list];
+  if (shouldShuffle) {
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+  // Automatic time-slot rotation (shifts every hour so returning users see fresh top picks)
+  const hourBucket = Math.floor(Date.now() / (60 * 60 * 1000));
+  const offset = (hourBucket * 3 + salt) % copy.length;
+  if (offset === 0) return copy;
+  return [...copy.slice(offset), ...copy.slice(0, offset)];
+}
+
 // Featured / Curated Playlists, Trending Albums, Popular & Recent Songs
 app.get("/api/saavn/featured", async (req, res) => {
   try {
-    const { popularSongs, recentSongs, bhojpuriSongs } = await getExploreSongs();
+    const forceRefresh = req.query.refresh === '1';
+    const shouldShuffle = req.query.shuffle === '1' || forceRefresh;
+    const rawExplore = await getExploreSongs(forceRefresh);
+    const popularSongs = rotateOrShuffleSongs(rawExplore.popularSongs, shouldShuffle, 0);
+    const recentSongs = rotateOrShuffleSongs(rawExplore.recentSongs, shouldShuffle, 2);
+    const bhojpuriSongs = rotateOrShuffleSongs(rawExplore.bhojpuriSongs, shouldShuffle, 1);
 
     const featuredPlaylists = [
       { id: "47599074", title: "Trending Bollywood Hits", image: "https://c.saavncdn.com/editorial/NowTrending_20260423085344_500x500.jpg", count: 37, category: "Trending" },

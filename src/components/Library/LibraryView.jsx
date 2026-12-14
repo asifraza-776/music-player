@@ -116,9 +116,19 @@ export default function LibraryView() {
           <div className="section-title">
             <i className="fas fa-heart" style={{ color: 'var(--neon-pink)' }}></i> Your Music Library
           </div>
-          <button className="search-btn create-playlist-btn" onClick={() => openModal('createPl')}>
-            <i className="fas fa-plus"></i> Create Playlist
-          </button>
+          <div className="library-header-actions">
+            <button
+              type="button"
+              className="smart-mix-play-btn library-wrapped-btn"
+              onClick={() => openModal('wrapped')}
+              title="Generate Shareable 2026 Wrapped Story Card"
+            >
+              <i className="fas fa-trophy"></i> My Wrapped
+            </button>
+            <button className="search-btn create-playlist-btn" onClick={() => openModal('createPl')}>
+              <i className="fas fa-plus"></i> Create Playlist
+            </button>
+          </div>
         </div>
 
         {/* Listening Summary Bar */}
