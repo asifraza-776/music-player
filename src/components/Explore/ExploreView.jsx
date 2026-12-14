@@ -9,6 +9,7 @@ export default function ExploreView() {
   const [popularSongs, setPopularSongs] = useState([]);
   const [recentSongs, setRecentSongs] = useState([]);
   const [bhojpuriSongs, setBhojpuriSongs] = useState([]);
+  const [ostSongs, setOstSongs] = useState([]);
   const [radioStations, setRadioStations] = useState([]);
   const [allPlaylists, setAllPlaylists] = useState([]);
   const [allAlbums, setAllAlbums] = useState([]);
@@ -17,6 +18,7 @@ export default function ExploreView() {
   const [visiblePopularCount, setVisiblePopularCount] = useState(8);
   const [visibleRecentCount, setVisibleRecentCount] = useState(8);
   const [visibleBhojpuriCount, setVisibleBhojpuriCount] = useState(8);
+  const [visibleOstCount, setVisibleOstCount] = useState(8);
   const [visiblePlaylistsCount, setVisiblePlaylistsCount] = useState(8);
   const [visibleAlbumsCount, setVisibleAlbumsCount] = useState(8);
   const [isLoading, setIsLoading] = useState(true);
@@ -60,6 +62,7 @@ export default function ExploreView() {
   const categories = [
     { label: 'All', text: 'All', icon: 'fa-globe' },
     { label: 'Trending', text: 'Trending', icon: 'fa-fire' },
+    { label: 'Drama OSTs', text: 'Drama OSTs', icon: 'fa-theater-masks' },
     { label: 'Bhojpuri', text: 'Bhojpuri', icon: 'fa-music' },
     { label: 'Romance', text: 'Romance', icon: 'fa-heart' },
     { label: 'Punjabi', text: 'Punjabi', icon: 'fa-drum' },
@@ -84,6 +87,7 @@ export default function ExploreView() {
         setPopularSongs(data.popularSongs || []);
         setRecentSongs(data.recentSongs || []);
         setBhojpuriSongs(data.bhojpuriSongs || []);
+        setOstSongs(data.ostSongs || []);
         setAllPlaylists(data.playlists || []);
         setAllAlbums(data.albums || []);
         if (isRefresh) {
@@ -160,6 +164,7 @@ export default function ExploreView() {
     setVisiblePopularCount(8);
     setVisibleRecentCount(8);
     setVisibleBhojpuriCount(8);
+    setVisibleOstCount(8);
     setVisiblePlaylistsCount(8);
     setVisibleAlbumsCount(8);
   };
@@ -168,9 +173,11 @@ export default function ExploreView() {
     if (activeCategory === 'All') return songs;
     const cat = activeCategory.toLowerCase();
     if (cat === 'bhojpuri' && bhojpuriSongs.length > 0) return bhojpuriSongs;
+    if (cat === 'drama osts' && ostSongs.length > 0) return ostSongs;
     const matched = songs.filter((s) => {
       const str = `${s.title} ${s.artist}`.toLowerCase();
       if (cat === 'trending') return true;
+      if (cat === 'drama osts' && /ost|original score|khuda aur|humsafar|musht|tere bin|ishq murshid|yashal/i.test(str)) return true;
       if (cat === 'bhojpuri' && /bhojpuri|pawan singh|khesari|shilpi raj|neelkamal|ritesh pandey|kallu|lahanga/i.test(str)) return true;
       if (cat === 'romance' && /love|ishq|pyaar|dil|arijit|mithoon|sachet|jaan|romantic/i.test(str)) return true;
       if (cat === 'punjabi' && /punjabi|sidhu|karan|diljit|ap dhillon|shubh|jass/i.test(str)) return true;
@@ -191,6 +198,57 @@ export default function ExploreView() {
     id: s.id || '',
   }));
   const visibleBhojpuriSongs = bhojpuriSongs.slice(0, visibleBhojpuriCount);
+
+  const ostQueue = ostSongs.map((s) => ({
+    track: s.title,
+    artist: s.artist,
+    image: s.image || '',
+    id: s.id || '',
+  }));
+  const visibleOstSongs = ostSongs.slice(0, visibleOstCount);
+
+  const renderCuratedTrackHub = ({ id, gridId, title, icon, iconColor, songs, visibleSongs, queue, visibleCount, onLoadMore, onExplore, exploreLabel, loadMoreLabel }) => {
+    if (!songs || songs.length === 0) return null;
+    return (
+      <div className="music-section" id={id} style={{ marginTop: '40px' }}>
+        <div className="section-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <div className="section-title">
+            <i className={`fas ${icon}`} style={{ color: iconColor }}></i> {title}
+          </div>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              className="mini-action-btn"
+              onClick={() => playMusic(queue[0].track, queue[0].artist, queue[0].image, queue, 0)}
+              title={`Play All ${title}`}
+            >
+              <i className="fas fa-play"></i> Play All
+            </button>
+            <button
+              className="mini-action-btn"
+              onClick={onExplore}
+              title={`View All ${title}`}
+            >
+              <i className="fas fa-compass"></i> {exploreLabel}
+            </button>
+          </div>
+        </div>
+        <div className="track-results-grid" id={gridId}>
+          {visibleSongs.map((song, idx) => renderSongItem(song, idx, queue))}
+        </div>
+        {songs.length > visibleCount && (
+          <div className="load-more-wrap" style={{ display: 'flex', marginTop: '20px' }}>
+            <button className="load-more-btn" onClick={onLoadMore}>
+              <span>{loadMoreLabel}</span>
+              <i className="fas fa-chevron-down"></i>
+            </button>
+            <span className="load-more-counter">
+              Showing {visibleSongs.length} of {songs.length} Songs
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const filteredPopular = filterSongs(popularSongs);
   const filteredRecent = filterSongs(recentSongs);
@@ -554,7 +612,8 @@ export default function ExploreView() {
           <div className="music-section" id="explorePopularSection">
             <div className="section-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
               <div className="section-title">
-                <i className="fas fa-fire" style={{ color: 'var(--neon-pink)' }}></i> Popular Songs
+                <i className={`fas ${activeCategory === 'Drama OSTs' ? 'fa-theater-masks' : 'fa-fire'}`} style={{ color: 'var(--neon-pink)' }}></i>{' '}
+                {activeCategory === 'Drama OSTs' ? 'Popular Drama OSTs' : 'Popular Songs'}
               </div>
               <button
                 type="button"
@@ -608,6 +667,7 @@ export default function ExploreView() {
           </div>
 
           {/* 2. Recent Songs Section */}
+          {activeCategory !== 'Drama OSTs' && (
           <div className="music-section" id="exploreRecentSection" style={{ marginTop: '40px' }}>
             <div className="section-header">
               <div className="section-title">
@@ -652,52 +712,43 @@ export default function ExploreView() {
               </div>
             )}
           </div>
-
-          {/* Bhojpuri Viral Hits Section (shown right on Explore All view; Bhojpuri tab filters everything to Bhojpuri) */}
-          {activeCategory === 'All' && bhojpuriSongs.length > 0 && (
-            <div className="music-section" id="exploreBhojpuriSection" style={{ marginTop: '40px' }}>
-              <div className="section-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-                <div className="section-title">
-                  <i className="fas fa-fire" style={{ color: 'var(--neon-pink)' }}></i> Bhojpuri Viral Hits
-                </div>
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                  <button
-                    className="mini-action-btn"
-                    onClick={() => playMusic(bhojpuriQueue[0].track, bhojpuriQueue[0].artist, bhojpuriQueue[0].image, bhojpuriQueue, 0)}
-                    title="Play All Bhojpuri Hits"
-                  >
-                    <i className="fas fa-play"></i> Play All
-                  </button>
-                  <button
-                    className="mini-action-btn"
-                    onClick={() => handleCategoryChange('Bhojpuri')}
-                    title="View Bhojpuri Playlists & Albums"
-                  >
-                    <i className="fas fa-compass"></i> Explore Bhojpuri
-                  </button>
-                </div>
-              </div>
-
-              <div className="track-results-grid" id="exploreBhojpuriGrid">
-                {visibleBhojpuriSongs.map((song, idx) => renderSongItem(song, idx, bhojpuriQueue))}
-              </div>
-
-              {bhojpuriSongs.length > visibleBhojpuriCount && (
-                <div className="load-more-wrap" style={{ display: 'flex', marginTop: '20px' }}>
-                  <button
-                    className="load-more-btn"
-                    onClick={() => setVisibleBhojpuriCount((prev) => prev + 8)}
-                  >
-                    <span>Load More Bhojpuri Songs</span>
-                    <i className="fas fa-chevron-down"></i>
-                  </button>
-                  <span className="load-more-counter">
-                    Showing {visibleBhojpuriSongs.length} of {bhojpuriSongs.length} Songs
-                  </span>
-                </div>
-              )}
-            </div>
           )}
+
+          {/* Popular Drama OSTs Section */}
+          {activeCategory === 'All' &&
+            renderCuratedTrackHub({
+              id: 'exploreOstSection',
+              gridId: 'exploreOstGrid',
+              title: 'Popular Drama OSTs',
+              icon: 'fa-theater-masks',
+              iconColor: 'var(--neon-cyan)',
+              songs: ostSongs,
+              visibleSongs: visibleOstSongs,
+              queue: ostQueue,
+              visibleCount: visibleOstCount,
+              onLoadMore: () => setVisibleOstCount((prev) => prev + 8),
+              onExplore: () => handleCategoryChange('Drama OSTs'),
+              exploreLabel: 'Explore OSTs',
+              loadMoreLabel: 'Load More Drama OSTs',
+            })}
+
+          {/* Bhojpuri Viral Hits Section */}
+          {activeCategory === 'All' &&
+            renderCuratedTrackHub({
+              id: 'exploreBhojpuriSection',
+              gridId: 'exploreBhojpuriGrid',
+              title: 'Bhojpuri Viral Hits',
+              icon: 'fa-fire',
+              iconColor: 'var(--neon-pink)',
+              songs: bhojpuriSongs,
+              visibleSongs: visibleBhojpuriSongs,
+              queue: bhojpuriQueue,
+              visibleCount: visibleBhojpuriCount,
+              onLoadMore: () => setVisibleBhojpuriCount((prev) => prev + 8),
+              onExplore: () => handleCategoryChange('Bhojpuri'),
+              exploreLabel: 'Explore Bhojpuri',
+              loadMoreLabel: 'Load More Bhojpuri Songs',
+            })}
 
           {/* 24/7 Live Desi & Lo-Fi Radio Stations */}
           {activeCategory === 'All' && radioStations.length > 0 && (
@@ -749,6 +800,7 @@ export default function ExploreView() {
           )}
 
           {/* 3. Featured Playlists Section */}
+          {(activeCategory !== 'Drama OSTs' || visiblePlaylists.length > 0) && (
           <div className="music-section" id="explorePlaylistsSection" style={{ marginTop: '40px' }}>
             <div className="section-header">
               <div className="section-title">
@@ -834,8 +886,10 @@ export default function ExploreView() {
               </div>
             )}
           </div>
+          )}
 
           {/* 4. Iconic & Trending Albums Section */}
+          {(activeCategory !== 'Drama OSTs' || visibleAlbums.length > 0) && (
           <div className="music-section" id="exploreAlbumsSection" style={{ marginTop: '40px' }}>
             <div className="section-header">
               <div className="section-title">
@@ -917,6 +971,7 @@ export default function ExploreView() {
               </div>
             )}
           </div>
+          )}
         </>
       )}
     </div>

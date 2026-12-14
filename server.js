@@ -1262,6 +1262,16 @@ app.get("/api/charts/songs", async (req, res) => {
       songs = await fetchSaavnChartList('1134768973', 25);
     } else if (region === 'punjabi') {
       songs = await fetchSaavnChartList('3958470', 25);
+    } else if (region === 'ost') {
+      songs = curatedOstSongs.map((s, idx) => ({
+        id: s.id,
+        rank: idx + 1,
+        name: s.title,
+        artist: s.artist,
+        album: s.album || '',
+        year: '',
+        image: s.image
+      }));
     } else {
       songs = await fetchSaavnChartList('1134543272', 25);
     }
@@ -2892,6 +2902,25 @@ const fallbackRecentSongs = [
   { id: "r12", title: "Zaalim", artist: "Badshah, Payal Dev", duration: "195", image: "https://c.saavncdn.com/843/Ek-Tha-Raja-Hindi-2024-20240426115002-500x500.jpg" }
 ];
 
+const curatedOstSongs = [
+  { id: "1554984464", title: "Khuda Aur Mohabbat (Original Score)", artist: "Rahat Fateh Ali Khan & Nish Asher", album: "Khuda Aur Mohabbat (Original Score)", duration: "364", image: "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/77/7c/4d/777c4de6-df23-b412-10aa-ea9fcd79e811/859745934947_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1599446744", title: "Aye Musht-E-Khaak (Original Score)", artist: "Yashal Shahid", album: "Aye Musht-E-Khaak (Original Score)", duration: "487", image: "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/73/34/aa/7334aa77-0a12-7a70-8fcc-75049247fa15/859752125697_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1603983149", title: "Mere Humsafar (Original Score) [Female Version]", artist: "Yashal Shahid", album: "Mere Humsafar (Original Score)", duration: "351", image: "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/41/70/19/41701920-5ce2-22ca-9ce3-5870256c6866/859752774352_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1603982951", title: "Mere Humsafar (Original Score) [Male Version]", artist: "Amanat Ali & Zaheer Abbas", album: "Mere Humsafar (Original Score)", duration: "351", image: "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/9e/83/d9/9e83d980-f517-f290-bc22-e3d6b973a989/859752774284_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1624015756", title: "Kaisi Teri Khudgharzi (Original Score)", artist: "Rahat Fateh Ali Khan & Sehar Gul Khan", album: "Kaisi Teri Khudgharzi (Original Score)", duration: "369", image: "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/c2/36/9e/c2369e39-f62a-1c68-391a-b64d1dcee80b/859762171448_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1854323162", title: "Tera Mera Hai Pyar Amar (From \"Ishq Murshid\")", artist: "Ahmed Jahanzeb", album: "Ishq Murshid OST", duration: "290", image: "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/39/52/37/395237e1-13d9-dc2c-5414-63662b33fcc7/859780676659.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1698821221", title: "Tere Bin (Original Score)", artist: "Shani Arshad", album: "Tere Bin (Original Score)", duration: "332", image: "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/c1/d6/f3/c1d6f3a4-39ae-5e52-c3ea-034f7f32eef2/artwork.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1762204599", title: "Chal Diye Tum Kahan (Original Motion Picture Soundtrack)", artist: "AUR", album: "Kabhi Main Kabhi Tum OST", duration: "275", image: "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/2f/f3/9e/2ff39eda-e1bc-82ce-ba50-ecf81420b511/859792403090_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1660656728", title: "Mujhe Pyaar Hua tha (Original Soundtrack)", artist: "Kaifi Khalil", album: "Mujhe Pyaar Hua Tha OST", duration: "217", image: "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/d9/ff/43/d9ff43a0-5555-9252-1bf6-f65a86d9b24a/859768632929_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1700865887", title: "Meray Pass Tum Ho (Original Motion Picture Soundtrack)", artist: "Rahat Fateh Ali Khan", album: "Meray Pass Tum Ho OST", duration: "300", image: "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/b4/c8/23/b4c823ad-b717-8a4a-5bae-6816a183def8/859776616294_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1574289673", title: "Khaani (Original Score)", artist: "Rahat Fateh Ali Khan", album: "Khaani (Original Score)", duration: "408", image: "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/51/1b/b2/511bb224-440c-ea26-104b-24005c324748/859748685624_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1747077735", title: "Tere Bin (Hum Kahan Ke Sachay Thy OST)", artist: "Azaan Sami Khan & Yashal Shahid", album: "Hum Kahan Ke Sachay Thy OST", duration: "232", image: "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/56/d8/19/56d81950-9853-dcd8-1071-7b25ac726e94/7316470123679.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1846259973", title: "Humsafar", artist: "Quratulain Balouch", album: "Humsafar OST", duration: "225", image: "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/51/cd/3f/51cd3f42-1cca-160f-fbe4-57b09aa773e3/3614978945521.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1719465355", title: "Jaan E Jahan (Original Motion Picture Soundtrack)", artist: "Rahat Fateh Ali Khan", album: "Jaan E Jahan OST", duration: "324", image: "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/2f/3a/ed/2f3aed20-fc75-a50a-d2ae-cf351844d7a3/859781115553_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1574864600", title: "Khuda Aur Mohabbat Season 2 (Original Score)", artist: "Ahmed Jahanzeb", album: "Khuda Aur Mohabbat Season 2 OST", duration: "415", image: "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/1e/08/69/1e086940-d8a0-ea70-c488-bdd6fd4e9144/859748805558_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1533297928", title: "Ehd E Wafa Ost", artist: "Rahat Fateh Ali Khan", album: "Dhanak Kay Rang, Vol. 1 (ISPR)", duration: "300", image: "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/b4/44/26/b4442635-3786-d618-758f-517619fbcf8b/cover.jpg/600x600bb.jpg", category: "Drama OSTs" }
+];
+
 const fallbackBhojpuriSongs = [
   { id: "zSpIAYXI", title: "Gulabi Nagar", artist: "Raushan Rohi, Srishti Bharti", duration: "215", image: "https://c.saavncdn.com/850/Gulabi-Nagar-Bhojpuri-2026-20260917102605-500x500.jpg", category: "Bhojpuri" },
   { id: "wQUejr8a", title: "Gawanawa Na Jaib Re", artist: "Shilpi Raj", duration: "205", image: "https://c.saavncdn.com/735/Gawanawa-Na-Jaib-Re-Bhojpuri-2026-20261201143406-500x500.jpg", category: "Bhojpuri" },
@@ -3008,6 +3037,7 @@ app.get("/api/saavn/featured", async (req, res) => {
     const popularSongs = rotateOrShuffleSongs(rawExplore.popularSongs, shouldShuffle, 0);
     const recentSongs = rotateOrShuffleSongs(rawExplore.recentSongs, shouldShuffle, 2);
     const bhojpuriSongs = rotateOrShuffleSongs(rawExplore.bhojpuriSongs, shouldShuffle, 1);
+    const ostSongs = rotateOrShuffleSongs(curatedOstSongs, shouldShuffle, 3);
 
     const featuredPlaylists = [
       { id: "47599074", title: "Trending Bollywood Hits", image: "https://c.saavncdn.com/editorial/NowTrending_20260423085344_500x500.jpg", count: 37, category: "Trending" },
@@ -3069,6 +3099,7 @@ app.get("/api/saavn/featured", async (req, res) => {
       popularSongs,
       recentSongs,
       bhojpuriSongs,
+      ostSongs,
       playlists: featuredPlaylists,
       albums: trendingAlbums
     });

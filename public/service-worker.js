@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v58-wrapped-and-refresh-feed';
+const CACHE_NAME = 'melodysphere-v59-drama-ost-hub';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

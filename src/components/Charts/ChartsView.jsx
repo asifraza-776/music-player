@@ -221,6 +221,7 @@ export default function ChartsView() {
           {[
             { id: 'india', icon: 'fa-fire', label: 'India Top 25' },
             { id: 'global', icon: 'fa-globe', label: 'Global Top 25' },
+            { id: 'ost', icon: 'fa-theater-masks', label: 'Drama OSTs' },
             { id: 'bhojpuri', icon: 'fa-music', label: 'Bhojpuri Top 25' },
             { id: 'punjabi', icon: 'fa-drum', label: 'Punjabi Hits' },
           ].map((reg) => (

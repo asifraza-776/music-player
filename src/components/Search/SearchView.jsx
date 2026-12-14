@@ -51,13 +51,13 @@ async function blobTo16kPcmBase64(blob) {
 
 const TRENDING_SEARCHES = [
   { term: 'Tum Hi Ho', type: 'track', icon: 'fa-fire' },
+  { term: 'Khuda Aur Mohabbat', type: 'track', icon: 'fa-theater-masks' },
+  { term: 'Aye Musht-e-Khaak', type: 'track', icon: 'fa-star' },
   { term: 'Pawan Singh', type: 'artist', icon: 'fa-microphone' },
   { term: 'Khesari Lal Yadav', type: 'artist', icon: 'fa-microphone' },
-  { term: 'Aye Musht-e-Khaak', type: 'track', icon: 'fa-star' },
   { term: 'Arijit Singh', type: 'artist', icon: 'fa-microphone' },
   { term: 'Bhojpuri Viral Hits', type: 'playlist', icon: 'fa-music' },
-  { term: 'Atif Aslam', type: 'artist', icon: 'fa-microphone' },
-  { term: '90s Romantic', type: 'playlist', icon: 'fa-list-ul' },
+  { term: 'Rahat Fateh Ali Khan', type: 'artist', icon: 'fa-microphone' },
 ];
 
 const BROWSE_MOODS = [
