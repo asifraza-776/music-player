@@ -49,7 +49,30 @@ async function blobTo16kPcmBase64(blob) {
   }
 }
 
+const TRENDING_SEARCHES = [
+  { term: 'Tum Hi Ho', type: 'track', icon: 'fa-fire' },
+  { term: 'Oodhni', type: 'track', icon: 'fa-music' },
+  { term: 'Aye Musht-e-Khaak', type: 'track', icon: 'fa-star' },
+  { term: 'Arijit Singh', type: 'artist', icon: 'fa-microphone' },
+  { term: 'Atif Aslam', type: 'artist', icon: 'fa-microphone' },
+  { term: 'Aashiqui 2', type: 'album', icon: 'fa-compact-disc' },
+  { term: 'Diljit Dosanjh', type: 'artist', icon: 'fa-microphone' },
+  { term: '90s Romantic', type: 'playlist', icon: 'fa-list-ul' },
+];
+
+const BROWSE_MOODS = [
+  { label: 'Romantic Vibes', query: 'Romantic Hindi', type: 'playlist', icon: 'fa-heart', gradient: 'linear-gradient(135deg, #ff0844 0%, #ffb199 100%)' },
+  { label: 'Bollywood Hits', query: 'Bollywood Top Hits', type: 'playlist', icon: 'fa-film', gradient: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)' },
+  { label: 'Punjabi Beats', query: 'Punjabi Hits', type: 'playlist', icon: 'fa-drum', gradient: 'linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)' },
+  { label: 'Lo-Fi & Chill', query: 'Lofi Chill Hindi', type: 'playlist', icon: 'fa-moon', gradient: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)' },
+  { label: 'Sufi & Qawwali', query: 'Sufi Qawwali', type: 'playlist', icon: 'fa-mosque', gradient: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' },
+  { label: '90s Nostalgia', query: '90s Kumar Sanu Alka', type: 'playlist', icon: 'fa-record-vinyl', gradient: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)' },
+  { label: 'Party Anthems', query: 'Bollywood Party Dance', type: 'playlist', icon: 'fa-bolt', gradient: 'linear-gradient(135deg, #f97316 0%, #eab308 100%)' },
+  { label: 'Sad & Soulful', query: 'Sad Heartbreak Hindi', type: 'playlist', icon: 'fa-cloud-rain', gradient: 'linear-gradient(135deg, #0ea5e9 0%, #3b82f6 100%)' },
+];
+
 export default function SearchView() {
+  const [spotlightArtists, setSpotlightArtists] = useState([]);
   const [activeTab, setActiveTab] = useState('track'); // 'track' | 'artist' | 'album' | 'playlist'
   const [artistQuery, setArtistQuery] = useState('');
   const [trackQuery, setTrackQuery] = useState('');
@@ -210,6 +233,23 @@ export default function SearchView() {
     }
   }, [pendingArtistSearch]);
 
+  // Load spotlight artists cleanly once for empty-state discovery
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/charts')
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled && data.success) {
+          const list = Array.isArray(data.artists) ? data.artists : (data.artists?.artist || []);
+          setSpotlightArtists(list.slice(0, 8));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Handle shareable URL ?q=...&type=...
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -238,6 +278,24 @@ export default function SearchView() {
       window.history.replaceState(window.history.state, '', `${window.location.pathname}#search`);
     } catch (e) {}
   }, []);
+
+  const triggerQuickSearch = (term, type = 'track') => {
+    if (!term) return;
+    setActiveTab(type);
+    if (type === 'artist') {
+      setArtistQuery(term);
+      handleSearchArtist(term);
+    } else if (type === 'album') {
+      setAlbumQuery(term);
+      handleSearchAlbum(term);
+    } else if (type === 'playlist') {
+      setPlaylistQuery(term);
+      handleSearchPlaylist(term);
+    } else {
+      setTrackQuery(term);
+      handleSearchTrack(term);
+    }
+  };
 
   // Search Artist
   const handleSearchArtist = async (query = null) => {
@@ -952,22 +1010,7 @@ export default function SearchView() {
                   key={`${item.type}-${item.term}-${i}`}
                   type="button"
                   className="recent-search-chip"
-                  onClick={() => {
-                    setActiveTab(item.type);
-                    if (item.type === 'artist') {
-                      setArtistQuery(item.term);
-                      handleSearchArtist(item.term);
-                    } else if (item.type === 'album') {
-                      setAlbumQuery(item.term);
-                      handleSearchAlbum(item.term);
-                    } else if (item.type === 'playlist') {
-                      setPlaylistQuery(item.term);
-                      handleSearchPlaylist(item.term);
-                    } else {
-                      setTrackQuery(item.term);
-                      handleSearchTrack(item.term);
-                    }
-                  }}
+                  onClick={() => triggerQuickSearch(item.term, item.type)}
                 >
                   <i
                     className={`fas ${
@@ -995,6 +1038,88 @@ export default function SearchView() {
           </div>
         )}
       </div>
+
+      {/* Empty-State Discovery Hub (Trending Searches, Mood Categories & Quick Artists) */}
+      {!isLoading && !resultsData && (
+        <div className="search-discovery-hub" id="searchDiscoverySection">
+          {/* Trending Quick Searches */}
+          <div className="music-section search-discovery-block">
+            <div className="section-header" style={{ marginBottom: '14px', paddingBottom: '10px' }}>
+              <div className="section-title" style={{ fontSize: '17px' }}>
+                <i className="fas fa-bolt" style={{ color: 'var(--neon-cyan)' }}></i> Trending Searches
+              </div>
+            </div>
+            <div className="trending-chips-grid">
+              {TRENDING_SEARCHES.map((item) => (
+                <button
+                  key={`${item.type}-${item.term}`}
+                  type="button"
+                  className="trending-search-chip"
+                  onClick={() => triggerQuickSearch(item.term, item.type)}
+                >
+                  <i className={`fas ${item.icon}`}></i>
+                  <span>{item.term}</span>
+                  <span className="trending-chip-type">{item.type}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Browse Moods & Genres */}
+          <div className="music-section search-discovery-block">
+            <div className="section-header" style={{ marginBottom: '14px', paddingBottom: '10px' }}>
+              <div className="section-title" style={{ fontSize: '17px' }}>
+                <i className="fas fa-th-large" style={{ color: 'var(--neon-pink)' }}></i> Browse Moods &amp; Genres
+              </div>
+            </div>
+            <div className="browse-moods-grid">
+              {BROWSE_MOODS.map((mood) => (
+                <button
+                  key={mood.label}
+                  type="button"
+                  className="browse-mood-card"
+                  style={{ background: mood.gradient }}
+                  onClick={() => triggerQuickSearch(mood.query, mood.type)}
+                >
+                  <span className="browse-mood-title">{mood.label}</span>
+                  <i className={`fas ${mood.icon} browse-mood-icon`}></i>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Quick Artist Spotlights */}
+          {spotlightArtists.length > 0 && (
+            <div className="music-section search-discovery-block">
+              <div className="section-header" style={{ marginBottom: '14px', paddingBottom: '10px' }}>
+                <div className="section-title" style={{ fontSize: '17px' }}>
+                  <i className="fas fa-microphone-alt" style={{ color: 'var(--neon-cyan)' }}></i> Popular Artists
+                </div>
+              </div>
+              <div className="search-artists-strip">
+                {spotlightArtists.map((a) => (
+                  <button
+                    key={a.name}
+                    type="button"
+                    className="search-artist-pill"
+                    onClick={() => triggerQuickSearch(a.name, 'artist')}
+                  >
+                    <img
+                      src={a.image || 'https://via.placeholder.com/120?text=Artist'}
+                      alt={a.name}
+                      onError={(e) => {
+                        e.target.onerror = null;
+                        e.target.src = 'https://via.placeholder.com/120?text=Artist';
+                      }}
+                    />
+                    <span className="search-artist-pill-name">{a.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Loading */}
       {isLoading && (
