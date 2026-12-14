@@ -767,6 +767,161 @@ async function searchYouTubeTracks(rawQuery, limit = 8) {
   }
 }
 
+// Fetch high-quality related songs (same artists, OST/album vibes, or keyword matches) when exact hits are few
+async function fetchRelatedTracksForResults(exactResults, rawSaavnPool, fullQuery, targetCount = 12) {
+  if (!Array.isArray(exactResults) || exactResults.length === 0 || targetCount <= 0) return [];
+
+  const seenExact = new Set();
+  const seenTitleArtist = new Set();
+  const trackKey = (title, album) => `${(title || '').toLowerCase().trim()}---${(album || '').toLowerCase().trim()}`;
+  const firstArtistPart = (artistStr) => (artistStr || '').split(/,|&|\bfeat\.?\b|\bft\.?\b/i)[0].trim();
+
+  for (const r of exactResults) {
+    seenExact.add(trackKey(r.name, r.album));
+    const fa = fuzzyTrackKey(firstArtistPart(r.artist));
+    const ft = fuzzyTrackKey(r.name);
+    if (ft) seenTitleArtist.add(`${ft}|||${fa}`);
+  }
+
+  // Extract up to 3 unique primary artists from top exact matches
+  const artistCandidates = [];
+  const seenArtists = new Set();
+  for (const r of exactResults.slice(0, 6)) {
+    const parts = String(r.artist || '').split(/,|&|\bfeat\.?\b|\bft\.?\b/i);
+    for (const part of parts) {
+      const clean = part.trim();
+      const norm = normTrackTitle(clean);
+      if (
+        clean.length >= 3 &&
+        norm &&
+        !['unknown artist', 'various artists', 'youtube audio'].includes(norm) &&
+        !seenArtists.has(norm)
+      ) {
+        seenArtists.add(norm);
+        artistCandidates.push(clean);
+        if (artistCandidates.length >= 3) break;
+      }
+    }
+    if (artistCandidates.length >= 3) break;
+  }
+
+  // Query JioSaavn and iTunes in parallel for those artists
+  const related = [];
+  const pushIfUnique = (item) => {
+    if (related.length >= targetCount) return;
+    const title = decodeHtml(item?.name || '').trim();
+    const artistName = decodeHtml(item?.artist || '').trim();
+    const albumName = decodeHtml(item?.album || '').trim();
+    if (!title) return;
+    if (isLowQualityVariant({ song: title, album: albumName, singers: artistName }, fullQuery)) return;
+
+    const k1 = trackKey(title, albumName);
+    const k2 = `${fuzzyTrackKey(title)}|||${fuzzyTrackKey(firstArtistPart(artistName))}`;
+    if (seenExact.has(k1) || seenTitleArtist.has(k2)) return;
+
+    seenExact.add(k1);
+    seenTitleArtist.add(k2);
+    related.push({
+      name: title,
+      artist: artistName || 'Unknown Artist',
+      album: albumName,
+      year: item.year || '',
+      duration: item.duration || '',
+      image: item.image || null,
+      has_lyrics: !!item.has_lyrics,
+      id: item.id || '',
+      isRelated: true
+    });
+  };
+
+  if (artistCandidates.length > 0) {
+    const artistBatches = await Promise.all(
+      artistCandidates.map(async (art) => {
+        const artNorm = fuzzyTrackKey(art);
+        const [saavnRaw, itunesRaw] = await Promise.all([
+          fetchSaavnRawTracks(art, 10),
+          (async () => {
+            try {
+              const r = await fetchWithTimeout(
+                `https://itunes.apple.com/search?term=${encodeURIComponent(art)}&entity=song&limit=10`,
+                {},
+                4000
+              );
+              const d = await r.json();
+              return Array.isArray(d.results) ? d.results : [];
+            } catch (e) {
+              return [];
+            }
+          })()
+        ]);
+        return { artNorm, saavnRaw, itunesRaw };
+      })
+    );
+
+    // 1. Prefer JioSaavn tracks actually sung/composed by the artist
+    for (const { artNorm, saavnRaw } of artistBatches) {
+      for (const s of saavnRaw) {
+        const singers = decodeHtml(s.singers || s.primary_artists || s.music || '');
+        if (!fuzzyTrackKey(singers).includes(artNorm)) continue;
+        pushIfUnique({
+          name: decodeHtml(s.song || s.title || ''),
+          artist: singers,
+          album: decodeHtml(s.album || ''),
+          year: s.year || (s.more_info && s.more_info.year) || '',
+          duration: s.duration || '',
+          image: toHdImage(s.image),
+          has_lyrics: s.has_lyrics === 'true',
+          id: s.id
+        });
+      }
+    }
+
+    // 2. Supplement with iTunes tracks by the same artist (important for Pakistani/OST artists missing on JioSaavn)
+    for (const { artNorm, itunesRaw } of artistBatches) {
+      for (const t of itunesRaw) {
+        if (!t?.trackName) continue;
+        if (!fuzzyTrackKey(t.artistName || '').includes(artNorm)) continue;
+        pushIfUnique({
+          name: t.trackName,
+          artist: t.artistName,
+          album: t.collectionName || '',
+          year: t.releaseDate ? String(t.releaseDate).slice(0, 4) : '',
+          duration: t.trackTimeMillis ? String(Math.round(t.trackTimeMillis / 1000)) : '',
+          image: t.artworkUrl100 ? t.artworkUrl100.replace('100x100', '600x600') : null,
+          has_lyrics: false,
+          id: String(t.trackId || '')
+        });
+      }
+    }
+  }
+
+  // 3. Also reuse partially matching clean songs from the initial JioSaavn search pool
+  if (related.length < targetCount && Array.isArray(rawSaavnPool) && rawSaavnPool.length > 0) {
+    const qWords = fuzzyTrackKey(fullQuery).split(' ').filter((w) => w.length >= 4);
+    for (const s of rawSaavnPool) {
+      if (related.length >= targetCount) break;
+      const title = decodeHtml(s.song || s.title || '');
+      const singers = decodeHtml(s.singers || s.primary_artists || s.music || '');
+      const album = decodeHtml(s.album || '');
+      const combinedKey = fuzzyTrackKey(`${title} ${album} ${singers}`);
+      const sharesWord = qWords.length === 0 || qWords.some((w) => combinedKey.includes(w));
+      if (!sharesWord) continue;
+      pushIfUnique({
+        name: title,
+        artist: singers,
+        album,
+        year: s.year || (s.more_info && s.more_info.year) || '',
+        duration: s.duration || '',
+        image: toHdImage(s.image),
+        has_lyrics: s.has_lyrics === 'true',
+        id: s.id
+      });
+    }
+  }
+
+  return related.slice(0, targetCount);
+}
+
 app.get("/api/track/search", async (req, res) => {
   try {
     const track = (req.query.q || "Tum Hi Ho").trim();
@@ -786,7 +941,7 @@ app.get("/api/track/search", async (req, res) => {
 
     // Deduplicate songs by title + album to avoid repetitive compilation rows
     const seen = new Set();
-    const results = [];
+    let results = [];
     for (const s of relevantRaw) {
       const title = decodeHtml(s.song || s.title || '').trim();
       const artistName = decodeHtml(s.singers || s.primary_artists || s.music || '').trim();
@@ -803,7 +958,8 @@ app.get("/api/track/search", async (req, res) => {
           duration: s.duration,
           image: toHdImage(s.image),
           has_lyrics: s.has_lyrics === 'true',
-          id: s.id
+          id: s.id,
+          isRelated: false
         });
       }
     }
@@ -854,7 +1010,8 @@ app.get("/api/track/search", async (req, res) => {
               duration: t.trackTimeMillis ? String(Math.round(t.trackTimeMillis / 1000)) : '',
               image: t.artworkUrl100 ? t.artworkUrl100.replace('100x100', '600x600') : null,
               has_lyrics: false,
-              id: String(t.trackId || '')
+              id: String(t.trackId || ''),
+              isRelated: false
             });
           }
         }
@@ -876,16 +1033,29 @@ app.get("/api/track/search", async (req, res) => {
           };
           return scoreTitle(b) - scoreTitle(a);
         });
-        return res.json({ success: true, results: itTracks.slice(0, 20) });
-      }
-
-      const ytTracks = await searchYouTubeTracks(fullQuery, 10);
-      if (ytTracks.length > 0) {
-        return res.json({ success: true, results: ytTracks });
+        results = itTracks.slice(0, 20);
+      } else {
+        const ytTracks = await searchYouTubeTracks(fullQuery, 10);
+        results = ytTracks.map((t) => ({ ...t, isRelated: false }));
       }
     }
 
-    res.json({ success: true, results });
+    const exactCount = results.length;
+    let relatedCount = 0;
+    if (exactCount > 0 && exactCount < 18) {
+      const relatedTracks = await fetchRelatedTracksForResults(
+        results,
+        raw,
+        fullQuery,
+        Math.min(12, 20 - exactCount)
+      );
+      relatedCount = relatedTracks.length;
+      if (relatedCount > 0) {
+        results = [...results, ...relatedTracks];
+      }
+    }
+
+    res.json({ success: true, results, exactCount, relatedCount });
   } catch (err) {
     console.error("Track search error:", err.message);
     res.status(500).json({ success: false, error: err.message });

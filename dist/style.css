@@ -5206,5 +5206,45 @@ body.player-active .modal-overlay.lyrics-party-overlay,
     }
 }
 
+/* Related Songs Divider & Badge inside Track Search Results */
+.related-tracks-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 14px 0 4px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    background: rgba(0, 242, 254, 0.06);
+    border: 1px solid rgba(0, 242, 254, 0.18);
+    color: var(--neon-cyan);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+}
+
+.related-tracks-divider i {
+    font-size: 13px;
+}
+
+.track-item-related .track-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.track-related-badge {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    color: var(--neon-cyan);
+    background: rgba(0, 242, 254, 0.12);
+    border: 1px solid rgba(0, 242, 254, 0.25);
+    flex-shrink: 0;
+}
+
 
 

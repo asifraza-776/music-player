@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v50-search-discovery-hub';
+const CACHE_NAME = 'melodysphere-v51-related-track-results';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

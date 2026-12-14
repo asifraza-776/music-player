@@ -1354,129 +1354,151 @@ export default function SearchView() {
           )}
 
           {/* 2. Track Results */}
-          {resultsData.type === 'track' && (
-            <div className="music-section">
-              <div className="section-header">
-                <div className="section-title">
-                  <i className="fas fa-music"></i> Track Results ({resultsData.data.length} found)
+          {resultsData.type === 'track' && (() => {
+            const exactMatches = resultsData.data.filter((t) => !t.isRelated);
+            const relatedMatches = resultsData.data.filter((t) => t.isRelated);
+            const trackQueue = resultsData.data.map((t) => ({
+              track: t.name,
+              artist: t.artist || 'Unknown Artist',
+              image: t.image || '',
+              id: t.id || '',
+            }));
+
+            return (
+              <div className="music-section">
+                <div className="section-header">
+                  <div className="section-title">
+                    <i className="fas fa-music"></i>{' '}
+                    {relatedMatches.length > 0 && exactMatches.length > 0
+                      ? `Track Results (${exactMatches.length} exact • ${relatedMatches.length} related)`
+                      : `Track Results (${resultsData.data.length} found)`}
+                  </div>
+                </div>
+                <div className="track-results-grid">
+                  {resultsData.data.map((track, index) => {
+                    const prevTrack = index > 0 ? resultsData.data[index - 1] : null;
+                    const showRelatedDivider = !!track.isRelated && (!prevTrack || !prevTrack.isRelated);
+                    const trackName = track.name;
+                    const artistName = track.artist || 'Unknown Artist';
+                    const query = `${trackName} ${artistName}`;
+                    const liked = isTrackLiked(trackName, artistName);
+                    const trackImg =
+                      track.image || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
+                    const tLower = (trackName || '').toLowerCase().trim();
+                    const isThis =
+                      (currentTrack?.track || '').toLowerCase().trim() === tLower ||
+                      (currentTrack?.sourceTitle || '').toLowerCase().trim() === tLower;
+                    const handlePlayTrackResult = () => {
+                      if (isThis) {
+                        if (isPlaying) pauseMusic();
+                        else resumeMusic();
+                      } else {
+                        playMusic(trackName, artistName, trackImg, trackQueue, index);
+                      }
+                    };
+
+                    return (
+                      <React.Fragment key={track.id || `${trackName}-${index}`}>
+                        {showRelatedDivider && (
+                          <div className="related-tracks-divider">
+                            <span>
+                              <i className="fas fa-compact-disc"></i> Related Songs &amp; Similar Vibes
+                            </span>
+                          </div>
+                        )}
+                        <div className={`track-item ${isThis && isPlaying ? 'track-item-playing' : ''} ${track.isRelated ? 'track-item-related' : ''}`}>
+                          <div
+                            className="track-thumbnail-wrap"
+                            onClick={handlePlayTrackResult}
+                          >
+                            <img
+                              src={trackImg}
+                              className="track-thumbnail-img"
+                              alt={trackName}
+                              onError={(e) => {
+                                e.target.onerror = null;
+                                e.target.src =
+                                  'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
+                              }}
+                            />
+                          </div>
+                          <div
+                            className="track-info"
+                            onClick={handlePlayTrackResult}
+                          >
+                            <div className="track-name">
+                              <span>{index + 1}. {trackName}</span>
+                              {track.isRelated && (
+                                <span className="track-related-badge">Related</span>
+                              )}
+                            </div>
+                            <div className="track-stats">
+                              <i className="fas fa-microphone"></i> {artistName}{' '}
+                              {track.album && (
+                                <>
+                                  {' '}• <i className="fas fa-compact-disc"></i> {track.album}
+                                </>
+                              )}{' '}
+                              {track.year && `(${track.year})`}
+                            </div>
+                          </div>
+                          <div className="track-actions">
+                            <i
+                              className={`${liked ? 'fas' : 'far'} fa-heart`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleTrackLike(trackName, artistName, trackImg);
+                              }}
+                              style={{
+                                color: liked ? 'var(--neon-pink)' : 'var(--text-muted)',
+                                cursor: 'pointer',
+                                fontSize: '17px',
+                              }}
+                              title="Like Track"
+                            ></i>
+                            <i
+                              className="fas fa-plus"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openModal('addToPl', { track: trackName, artist: artistName, image: trackImg });
+                              }}
+                              style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '15px' }}
+                              title="Add to Playlist"
+                            ></i>
+                            <i
+                              className="fas fa-list-ol"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                addToQueue({ track: trackName, artist: artistName, image: trackImg, id: track.id || '' });
+                              }}
+                              style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '14px' }}
+                              title="Add to Queue"
+                            ></i>
+                            <a
+                              href={`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="yt-link"
+                              title="Watch on YouTube"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <i className="fab fa-youtube"></i>
+                            </a>
+                            <div
+                              className="track-play"
+                              onClick={handlePlayTrackResult}
+                            >
+                              <i className={`fas ${isThis && isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
+                            </div>
+                          </div>
+                        </div>
+                      </React.Fragment>
+                    );
+                  })}
                 </div>
               </div>
-              <div className="track-results-grid">
-                {resultsData.data.map((track, index) => {
-                  const trackName = track.name;
-                  const artistName = track.artist || 'Unknown Artist';
-                  const query = `${trackName} ${artistName}`;
-                  const liked = isTrackLiked(trackName, artistName);
-                  const trackImg =
-                    track.image || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
-                  const trackQueue = resultsData.data.map((t) => ({
-                    track: t.name,
-                    artist: t.artist || 'Unknown Artist',
-                    image: t.image || '',
-                    id: t.id || '',
-                  }));
-                  const tLower = (trackName || '').toLowerCase().trim();
-                  const isThis =
-                    (currentTrack?.track || '').toLowerCase().trim() === tLower ||
-                    (currentTrack?.sourceTitle || '').toLowerCase().trim() === tLower;
-                  const handlePlayTrackResult = () => {
-                    if (isThis) {
-                      if (isPlaying) pauseMusic();
-                      else resumeMusic();
-                    } else {
-                      playMusic(trackName, artistName, trackImg, trackQueue, index);
-                    }
-                  };
-
-                  return (
-                    <div key={track.id || index} className={`track-item ${isThis && isPlaying ? 'track-item-playing' : ''}`}>
-                      <div
-                        className="track-thumbnail-wrap"
-                        onClick={handlePlayTrackResult}
-                      >
-                        <img
-                          src={trackImg}
-                          className="track-thumbnail-img"
-                          alt={trackName}
-                          onError={(e) => {
-                            e.target.onerror = null;
-                            e.target.src =
-                              'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
-                          }}
-                        />
-                      </div>
-                      <div
-                        className="track-info"
-                        onClick={handlePlayTrackResult}
-                      >
-                        <div className="track-name">
-                          {index + 1}. {trackName}
-                        </div>
-                        <div className="track-stats">
-                          <i className="fas fa-microphone"></i> {artistName}{' '}
-                          {track.album && (
-                            <>
-                              {' '}• <i className="fas fa-compact-disc"></i> {track.album}
-                            </>
-                          )}{' '}
-                          {track.year && `(${track.year})`}
-                        </div>
-                      </div>
-                      <div className="track-actions">
-                        <i
-                          className={`${liked ? 'fas' : 'far'} fa-heart`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleTrackLike(trackName, artistName, trackImg);
-                          }}
-                          style={{
-                            color: liked ? 'var(--neon-pink)' : 'var(--text-muted)',
-                            cursor: 'pointer',
-                            fontSize: '17px',
-                          }}
-                          title="Like Track"
-                        ></i>
-                        <i
-                          className="fas fa-plus"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openModal('addToPl', { track: trackName, artist: artistName, image: trackImg });
-                          }}
-                          style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '15px' }}
-                          title="Add to Playlist"
-                        ></i>
-                        <i
-                          className="fas fa-list-ol"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            addToQueue({ track: trackName, artist: artistName, image: trackImg, id: track.id || '' });
-                          }}
-                          style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '14px' }}
-                          title="Add to Queue"
-                        ></i>
-                        <a
-                          href={`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="yt-link"
-                          title="Watch on YouTube"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <i className="fab fa-youtube"></i>
-                        </a>
-                        <div
-                          className="track-play"
-                          onClick={handlePlayTrackResult}
-                        >
-                          <i className={`fas ${isThis && isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* 3. Album Results */}
           {resultsData.type === 'album' && (
