@@ -498,6 +498,29 @@ app.get("/api/search", async (req, res) => {
       finalImage = await getArtistImage(artistName);
     }
 
+    // Build Similar Artists list ("Fans Also Like") from tag/country affinity + track collaborators
+    const targetNameLow = artistName.toLowerCase().trim();
+    const combinedTagText = `${tags.join(' ')} ${curatedMatch?.tag || ''} ${artistName}`.toLowerCase();
+    const tagTokens = combinedTagText
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3 && !['hindi', 'song', 'songs', 'music', 'singer', 'india', 'pakistan'].includes(w));
+    const curatedPeers = TOP_DESI_ARTISTS.filter((a) => a.name.toLowerCase().trim() !== targetNameLow)
+      .map((a) => {
+        const peerTokens = `${a.tag || ''} ${a.country || ''}`.toLowerCase();
+        let score = 0;
+        for (const tw of tagTokens) {
+          if (peerTokens.includes(tw)) score += 3;
+        }
+        if (curatedMatch && a.country === curatedMatch.country) score += 2;
+        if (/bhojpuri/i.test(combinedTagText) && /bhojpuri/i.test(a.tag || '')) score += 10;
+        if (/punjabi/i.test(combinedTagText) && /punjabi/i.test(a.tag || '')) score += 6;
+        if (/sufi|qawwali/i.test(combinedTagText) && /sufi|qawwali/i.test(a.tag || '')) score += 6;
+        return { ...a, _score: score };
+      })
+      .sort((a, b) => b._score - a._score || (b.listeners || 0) - (a.listeners || 0))
+      .slice(0, 6)
+      .map(({ name, image, tag, country }) => ({ name, image, tag, country }));
+
     res.json({
       success: true,
       artist: {
@@ -510,7 +533,8 @@ app.get("/api/search", async (req, res) => {
         tags
       },
       top_tracks: topTracks,
-      top_albums: topAlbums
+      top_albums: topAlbums,
+      similar_artists: curatedPeers
     });
   } catch (err) {
     console.error("Artist Search Error:", err.message);
@@ -1153,7 +1177,7 @@ const TOP_DESI_ARTISTS = [
   { name: "Ritesh Pandey", country: "india", tag: "Bhojpuri Party / Folk Pop", listeners: 9800000, playcount: 51000000, image: "https://c.saavncdn.com/artists/Ritesh_Pandey_003_20230922124324_500x500.jpg" }
 ];
 
-// Get Charts (Top Indian & Pakistani Artists)
+// Get Charts (Top Indian, Pakistani & Bhojpuri Artists)
 app.get("/api/charts", (req, res) => {
   try {
     const country = (req.query.country || 'all').toLowerCase();
@@ -1162,6 +1186,8 @@ app.get("/api/charts", (req, res) => {
       list = TOP_DESI_ARTISTS.filter(a => a.country === 'india');
     } else if (country === 'pakistan') {
       list = TOP_DESI_ARTISTS.filter(a => a.country === 'pakistan');
+    } else if (country === 'bhojpuri') {
+      list = TOP_DESI_ARTISTS.filter(a => /bhojpuri/i.test(a.tag || ''));
     }
     res.json({
       success: true,
@@ -1171,6 +1197,139 @@ app.get("/api/charts", (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Live Top 25 Songs Charts (iTunes India/Global RSS + JioSaavn Regional Top Charts, 30-min cache)
+const chartsSongsCache = new Map();
+app.get("/api/charts/songs", async (req, res) => {
+  try {
+    const region = (req.query.region || 'india').toLowerCase();
+    const now = Date.now();
+    const cached = chartsSongsCache.get(region);
+    if (cached && cached.expiresAt > now) {
+      return res.json({ success: true, region, songs: cached.songs });
+    }
+
+    let songs = [];
+    const fetchSaavnChartList = async (listid, limit = 25) => {
+      try {
+        const url = `https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=${encodeURIComponent(listid)}&_format=json&_marker=0&ctx=web6dot0`;
+        const r = await fetchWithTimeout(url, { headers: SAAVN_HEADERS }, 5000);
+        const d = await r.json();
+        const raw = d.songs || d.list || [];
+        return raw.slice(0, limit).map((s, idx) => ({
+          id: s.id || '',
+          rank: idx + 1,
+          name: decodeHtml(s.title || s.song || ''),
+          artist: decodeHtml(s.singers || s.primary_artists || s.music || 'Unknown Artist'),
+          album: decodeHtml(s.album || ''),
+          year: s.year || '',
+          image: toHdImage(s.image)
+        })).filter(s => s.name);
+      } catch (e) {
+        return [];
+      }
+    };
+
+    if (region === 'india' || region === 'global') {
+      const store = region === 'global' ? 'us' : 'in';
+      try {
+        const rssUrl = `https://itunes.apple.com/${store}/rss/topsongs/limit=25/json`;
+        const r = await fetchWithTimeout(rssUrl, {}, 5000);
+        const d = await r.json();
+        const entries = d?.feed?.entry || [];
+        songs = entries.map((e, idx) => {
+          const imgs = Array.isArray(e['im:image']) ? e['im:image'] : [];
+          const bestImg = imgs[imgs.length - 1]?.label || '';
+          return {
+            id: e.id?.attributes?.['im:id'] || '',
+            rank: idx + 1,
+            name: e['im:name']?.label || '',
+            artist: e['im:artist']?.label || 'Unknown Artist',
+            album: e['im:collection']?.['im:name']?.label || '',
+            year: (e['im:releaseDate']?.label || '').slice(0, 4),
+            image: bestImg ? bestImg.replace(/\/\d+x\d+bb\./, '/600x600bb.') : ''
+          };
+        }).filter(s => s.name);
+      } catch (e) {}
+
+      if (songs.length === 0) {
+        songs = await fetchSaavnChartList(region === 'global' ? '47599074' : '1134543272', 25);
+      }
+    } else if (region === 'bhojpuri') {
+      songs = await fetchSaavnChartList('1134768973', 25);
+    } else if (region === 'punjabi') {
+      songs = await fetchSaavnChartList('3958470', 25);
+    } else {
+      songs = await fetchSaavnChartList('1134543272', 25);
+    }
+
+    if (songs.length > 0) {
+      chartsSongsCache.set(region, { songs, expiresAt: now + 30 * 60 * 1000 });
+    }
+    res.json({ success: true, region, songs });
+  } catch (err) {
+    console.error("Charts songs error:", err.message);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Live 24/7 Radio Stations (Radio Browser Open API + curated HTTPS fallback, 30-min cache)
+let radioStationsCache = { stations: [], expiresAt: 0 };
+const FALLBACK_RADIO_STATIONS = [
+  { id: "rb_bolly_purane", name: "Bollywood Gaane Purane", streamUrl: "https://stream.zeno.fm/6n6ewddtad0uv", codec: "MP3", tags: "Bollywood • Classic Hindi", image: "https://c.saavncdn.com/editorial/90sRomanceHindi_20260302042658_500x500.jpg" },
+  { id: "rb_goldy_evergreen", name: "Goldy Evergreen FM", streamUrl: "https://stream.zeno.fm/n2fd0edh9k8uv", codec: "AAC", tags: "Evergreen • Retro Hits", image: "https://c.saavncdn.com/editorial/DecadeOfHeroes1980s_20240826084735_500x500.jpg" },
+  { id: "rb_hindi_gold", name: "Hindi Gold Radio", streamUrl: "https://azuracast.vibesounds.in:8010/radio.mp3", codec: "MP3", tags: "Hindi • Melodies 24/7", image: "https://c.saavncdn.com/editorial/RomanticHits2026Hindi_20260707083404_500x500.jpg" },
+  { id: "rb_bolly_2010s", name: "Bollywood 2010s Hits", streamUrl: "https://drive.uber.radio/uber/bollywood2010s/icecast.audio", codec: "MP3", tags: "2010s • Modern Bollywood", image: "https://c.saavncdn.com/editorial/NowTrending_20260423085344_500x500.jpg" },
+  { id: "rb_goldy_mukesh", name: "Goldy Mukesh Classics", streamUrl: "https://stream.zeno.fm/t39watus1p8uv", codec: "AAC", tags: "Golden Era • Acoustic", image: "https://c.saavncdn.com/editorial/charts_Hindi1990s_136920_20240408061858_500x500.jpg" },
+  { id: "rb_goldy_cool", name: "Desi Chill & Cool FM", streamUrl: "https://stream.zeno.fm/3k1fb86tfm8uv", codec: "AAC", tags: "Lo-Fi • Chill Vibes", image: "https://c.saavncdn.com/editorial/ChillMaaro-LoFiMix_20260403095103_500x500.jpg" }
+];
+
+app.get("/api/radio/stations", async (req, res) => {
+  try {
+    const now = Date.now();
+    if (radioStationsCache.expiresAt > now && radioStationsCache.stations.length > 0) {
+      return res.json({ success: true, stations: radioStationsCache.stations });
+    }
+
+    let stations = [];
+    try {
+      const apiUrl = "https://de1.api.radio-browser.info/json/stations/search?countrycode=IN&limit=30&hidebroken=true&order=votes&reverse=true";
+      const r = await fetchWithTimeout(apiUrl, { headers: { "User-Agent": "MelodySphere/1.0" } }, 4500);
+      const data = await r.json();
+      if (Array.isArray(data)) {
+        const seen = new Set();
+        const coverPool = FALLBACK_RADIO_STATIONS.map((f) => f.image);
+        for (const st of data) {
+          const url = (st.url_resolved || st.url || "").trim();
+          const name = (st.name || "").trim();
+          if (!url.startsWith("https://") || !name || url.endsWith(".m3u8")) continue;
+          const key = name.toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          stations.push({
+            id: st.stationuuid || `rb_${stations.length}`,
+            name,
+            streamUrl: url,
+            codec: (st.codec || "MP3").toUpperCase(),
+            tags: st.tags ? st.tags.split(",").slice(0, 3).map((t) => t.trim()).filter(Boolean).join(" • ") : "Indian Live Radio",
+            image: (st.favicon && st.favicon.startsWith("https://")) ? st.favicon : coverPool[stations.length % coverPool.length]
+          });
+          if (stations.length >= 8) break;
+        }
+      }
+    } catch (e) {
+      console.warn("Radio Browser fetch error:", e.message);
+    }
+
+    if (stations.length < 4) {
+      stations = FALLBACK_RADIO_STATIONS;
+    }
+    radioStationsCache = { stations, expiresAt: now + 30 * 60 * 1000 };
+    res.json({ success: true, stations });
+  } catch (err) {
+    res.json({ success: true, stations: FALLBACK_RADIO_STATIONS });
   }
 });
 

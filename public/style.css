@@ -5528,5 +5528,448 @@ body.player-active .modal-overlay.lyrics-party-overlay,
     }
 }
 
+/* ==========================================
+   🚀 5 NEW PRO FEATURES UI & PHONE RESPONSIVE
+   ========================================== */
+
+/* 1. Library Summary Bar & Empty Starter Picks */
+.library-summary-bar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+}
+
+.library-summary-stat {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.library-summary-val {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--neon-cyan);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.library-summary-lbl {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.library-empty-starter {
+    text-align: center;
+    padding: 28px 18px;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px dashed rgba(255, 255, 255, 0.14);
+}
+
+.library-empty-title {
+    margin: 0 0 6px;
+    font-size: 17px;
+    font-weight: 700;
+    color: #fff;
+}
+
+.library-empty-desc {
+    margin: 0 auto 16px;
+    max-width: 440px;
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.5;
+}
+
+.library-empty-cta-row {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.library-starter-wrap {
+    margin-top: 8px;
+    text-align: left;
+}
+
+.library-starter-label {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--neon-cyan);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.library-starter-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.library-starter-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 11px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    min-width: 0;
+}
+
+.library-starter-card:hover {
+    background: rgba(0, 242, 254, 0.09);
+    border-color: rgba(0, 242, 254, 0.35);
+    transform: translateY(-1px);
+}
+
+.library-starter-card img {
+    width: 42px;
+    height: 42px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.library-starter-meta {
+    flex: 1;
+    min-width: 0;
+}
+
+.library-starter-song {
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.library-starter-artist {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 2. Charts Song Ranks */
+.chart-song-rank {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--text-muted);
+    min-width: 28px;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.chart-song-rank-top {
+    color: var(--neon-cyan);
+    text-shadow: 0 0 10px rgba(0, 242, 254, 0.45);
+}
+
+/* 3. Explore Smart Mix Banner & 24/7 Live FM Radio Strip */
+.smart-mix-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 22px;
+    border-radius: 22px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    margin-bottom: 28px;
+    backdrop-filter: blur(12px);
+}
+
+.smart-mix-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.9px;
+    color: var(--neon-cyan);
+    margin-bottom: 5px;
+}
+
+.smart-mix-title {
+    margin: 0 0 4px;
+    font-size: 20px;
+    font-weight: 800;
+    color: #fff;
+}
+
+.smart-mix-sub {
+    margin: 0;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.smart-mix-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+}
+
+.smart-mix-play-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 18px;
+    border-radius: 999px;
+    border: none;
+    background: var(--neon-gradient);
+    color: #050814;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(0, 242, 254, 0.3);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    white-space: nowrap;
+}
+
+.smart-mix-play-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px rgba(0, 242, 254, 0.45);
+}
+
+.live-radio-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 14px;
+}
+
+.live-radio-card {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 16px;
+    padding: 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    min-width: 0;
+}
+
+.live-radio-card:hover,
+.live-radio-card.active {
+    background: rgba(0, 242, 254, 0.09);
+    border-color: var(--neon-cyan);
+    transform: translateY(-2px);
+}
+
+.live-radio-cover {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+}
+
+.live-radio-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.live-radio-pill {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(10, 14, 28, 0.85);
+    border: 1px solid rgba(255, 8, 68, 0.55);
+    color: #fff;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+}
+
+.live-radio-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ff0844;
+    animation: livePulse 1.2s ease-in-out infinite;
+}
+
+@keyframes livePulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.75); }
+}
+
+.live-radio-name {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.live-radio-tags {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 4. Artist Profile Action Bar & Fans Also Like Strip */
+.artist-action-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.similar-artists-strip {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+}
+
+/* 5. Now Playing Audio / Video Mode & Source Pill */
+.now-playing-mode-toggle {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    gap: 4px;
+}
+
+.mode-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.mode-pill-btn.active {
+    background: var(--neon-gradient);
+    color: #050814;
+    box-shadow: 0 2px 12px rgba(0, 242, 254, 0.35);
+}
+
+.now-playing-video-wrap {
+    width: 100%;
+    max-width: 340px;
+    aspect-ratio: 16 / 9;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(0, 242, 254, 0.35);
+    background: #000;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+}
+
+.now-playing-video-wrap iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+}
+
+.now-playing-source-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(0, 242, 254, 0.08);
+    border: 1px solid rgba(0, 242, 254, 0.22);
+    color: var(--neon-cyan);
+    font-size: 10.5px;
+    font-weight: 600;
+}
+
+/* Mobile Overrides for All 5 Features */
+@media (max-width: 900px) {
+    .similar-artists-strip {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .library-summary-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .library-summary-stat {
+        padding: 10px 12px;
+    }
+
+    .library-starter-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .smart-mix-banner {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 15px;
+        gap: 12px;
+    }
+
+    .smart-mix-title {
+        font-size: 17px;
+    }
+
+    .live-radio-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .chart-song-rank {
+        font-size: 11.5px;
+        min-width: 22px;
+    }
+
+    .charts-top-header {
+        flex-direction: column;
+        align-items: flex-start !important;
+    }
+
+    .similar-artists-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 9px;
+    }
+
+    .artist-action-bar {
+        justify-content: center;
+    }
+}
+
 
 

@@ -8,9 +8,10 @@ import { listOfflineTracks, removeOfflineTrack } from '../../utils/offlineCache'
 export default function LibraryView() {
   const [activeTab, setActiveTab] = useState('songs');
   const [offlineTracks, setOfflineTracks] = useState(listOfflineTracks);
-  const { library, toggleTrackLike, toggleAlbumLike, togglePlaylistLike, deletePlaylist, sharePlaylist } = useLibrary();
-  const { playMusic, pauseMusic, resumeMusic, currentTrack, isPlaying } = usePlayer();
-  const { openModal, showToast } = useUI();
+  const [starterSongs, setStarterSongs] = useState([]);
+  const { library, toggleTrackLike, isTrackLiked, toggleAlbumLike, togglePlaylistLike, deletePlaylist, sharePlaylist } = useLibrary();
+  const { playMusic, pauseMusic, resumeMusic, currentTrack, isPlaying, recentlyPlayed } = usePlayer();
+  const { openModal, showToast, setCurrentView } = useUI();
   const { user } = useAuth();
 
   useEffect(() => {
@@ -19,13 +20,94 @@ export default function LibraryView() {
     return () => window.removeEventListener('melodysphere-offline-updated', refresh);
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/saavn/featured')
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d.success && Array.isArray(d.popularSongs)) {
+          setStarterSongs(d.popularSongs.slice(0, 4));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const likedTracks = library.likedTracks || [];
   const likedAlbums = library.likedAlbums || [];
   const likedPlaylists = library.likedPlaylists || [];
   const customPlaylists = library.customPlaylists || [];
 
+  const totalOfflineBytes = offlineTracks.reduce((acc, item) => acc + (Number(item.sizeBytes) || 0), 0);
+  const totalOfflineMb = totalOfflineBytes > 0 ? `${(totalOfflineBytes / (1024 * 1024)).toFixed(1)} MB` : `${offlineTracks.length} Cached`;
+  const lastPlayedLabel = recentlyPlayed?.[0]?.track ? `${recentlyPlayed[0].track}` : 'Ready to Discover';
+
   const defaultImg = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
   const defaultAlbumImg = 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=500&auto=format&fit=crop&q=60';
+
+  const starterQueue = starterSongs.map((s) => ({
+    track: s.title,
+    artist: s.artist,
+    image: s.image || defaultImg,
+    id: s.id || '',
+  }));
+
+  const renderEmptyStarter = (iconClass, accentColor, heading, description) => (
+    <div className="library-empty-starter" style={{ gridColumn: '1/-1' }}>
+      <i className={iconClass} style={{ fontSize: '40px', marginBottom: '10px', opacity: 0.85, color: accentColor }}></i>
+      <h4 className="library-empty-title">{heading}</h4>
+      <p className="library-empty-desc">{description}</p>
+      <div className="library-empty-cta-row">
+        <button type="button" className="mini-action-btn" onClick={() => setCurrentView('explore')}>
+          <i className="fas fa-compass"></i> Explore Trending
+        </button>
+        <button type="button" className="mini-action-btn" onClick={() => setCurrentView('search')}>
+          <i className="fas fa-search"></i> Search Songs
+        </button>
+      </div>
+      {starterSongs.length > 0 && (
+        <div className="library-starter-wrap">
+          <div className="library-starter-label">
+            <i className="fas fa-bolt"></i> Quick Starter Picks (Tap to Play or Save)
+          </div>
+          <div className="library-starter-grid">
+            {starterSongs.map((song, sIdx) => {
+              const img = song.image || defaultImg;
+              const isLikedNow = isTrackLiked(song.title, song.artist);
+              return (
+                <div
+                  key={song.id || sIdx}
+                  className="library-starter-card"
+                  onClick={() => playMusic(song.title, song.artist, img, starterQueue, sIdx)}
+                >
+                  <img
+                    src={img}
+                    alt={song.title}
+                    onError={(e) => { e.target.onerror = null; e.target.src = defaultImg; }}
+                  />
+                  <div className="library-starter-meta">
+                    <div className="library-starter-song">{song.title}</div>
+                    <div className="library-starter-artist">{song.artist}</div>
+                  </div>
+                  <i
+                    className={`${isLikedNow ? 'fas' : 'far'} fa-heart`}
+                    style={{ color: isLikedNow ? 'var(--neon-pink)' : 'var(--text-muted)', fontSize: '15px', cursor: 'pointer', flexShrink: 0 }}
+                    title={isLikedNow ? 'Unlike' : 'Like Song'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleTrackLike(song.title, song.artist, img);
+                    }}
+                  ></i>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div id="libraryView">
@@ -37,6 +119,26 @@ export default function LibraryView() {
           <button className="search-btn create-playlist-btn" onClick={() => openModal('createPl')}>
             <i className="fas fa-plus"></i> Create Playlist
           </button>
+        </div>
+
+        {/* Listening Summary Bar */}
+        <div className="library-summary-bar">
+          <div className="library-summary-stat">
+            <span className="library-summary-val">{likedTracks.length}</span>
+            <span className="library-summary-lbl">Liked Songs</span>
+          </div>
+          <div className="library-summary-stat">
+            <span className="library-summary-val">{likedAlbums.length + likedPlaylists.length + customPlaylists.length}</span>
+            <span className="library-summary-lbl">Collections</span>
+          </div>
+          <div className="library-summary-stat">
+            <span className="library-summary-val">{offlineTracks.length > 0 ? totalOfflineMb : '0'}</span>
+            <span className="library-summary-lbl">Offline Ready</span>
+          </div>
+          <div className="library-summary-stat library-summary-vibe">
+            <span className="library-summary-val">{lastPlayedLabel}</span>
+            <span className="library-summary-lbl">Last Vibe</span>
+          </div>
         </div>
 
         {/* Library Tabs */}
@@ -78,10 +180,12 @@ export default function LibraryView() {
         {activeTab === 'songs' && (
           <div className="track-results-grid">
             {likedTracks.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '50px', width: '100%', color: 'var(--text-muted)' }}>
-                <i className="fas fa-heart-broken" style={{ fontSize: '45px', marginBottom: '15px', opacity: 0.5, color: 'var(--neon-pink)' }}></i>
-                <p>No liked songs yet! Click the heart icon on any song to save it here.</p>
-              </div>
+              renderEmptyStarter(
+                'fas fa-heart-broken',
+                'var(--neon-pink)',
+                'No Liked Songs Yet',
+                'Tap the heart icon on any song or try these trending starter tracks right below!'
+              )
             ) : (
               likedTracks.map((item, index) => {
                 const query = `${item.track} ${item.artist}`;
@@ -188,10 +292,12 @@ export default function LibraryView() {
         {activeTab === 'albums' && (
           <div className="collection-grid">
             {likedAlbums.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '50px', gridColumn: '1/-1', color: 'var(--text-muted)' }}>
-                <i className="fas fa-compact-disc" style={{ fontSize: '45px', marginBottom: '15px', opacity: 0.5, color: 'var(--neon-cyan)' }}></i>
-                <p>No saved albums yet! Explore or search albums and click "Save Album" to keep them here.</p>
-              </div>
+              renderEmptyStarter(
+                'fas fa-compact-disc',
+                'var(--neon-cyan)',
+                'No Saved Albums Yet',
+                'Save full albums from Explore or Search, or start listening with these picks.'
+              )
             ) : (
               likedAlbums.map((alb, index) => {
                 const img = alb.image || defaultAlbumImg;
@@ -245,10 +351,12 @@ export default function LibraryView() {
         {activeTab === 'playlists' && (
           <div className="collection-grid">
             {likedPlaylists.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '50px', gridColumn: '1/-1', color: 'var(--text-muted)' }}>
-                <i className="fas fa-list" style={{ fontSize: '45px', marginBottom: '15px', opacity: 0.5, color: 'var(--neon-pink)' }}></i>
-                <p>No saved playlists yet! Save curated playlists from Explore to find them here.</p>
-              </div>
+              renderEmptyStarter(
+                'fas fa-list',
+                'var(--neon-pink)',
+                'No Saved Playlists Yet',
+                'Bookmark curated Bollywood, Bhojpuri, or Punjabi playlists from Explore to keep them handy.'
+              )
             ) : (
               likedPlaylists.map((pl, index) => {
                 const img = pl.image || defaultImg;
@@ -402,10 +510,12 @@ export default function LibraryView() {
         {activeTab === 'offline' && (
           <div className="track-results-grid" id="libraryOfflineGrid">
             {offlineTracks.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '50px', width: '100%', color: 'var(--text-muted)' }}>
-                <i className="fas fa-cloud-download-alt" style={{ fontSize: '45px', marginBottom: '15px', opacity: 0.5, color: 'var(--neon-cyan)' }}></i>
-                <p>No offline songs saved yet! Open Now Playing and tap the Offline Download button to listen without internet.</p>
-              </div>
+              renderEmptyStarter(
+                'fas fa-cloud-download-alt',
+                'var(--neon-cyan)',
+                'No Offline Songs Saved Yet',
+                'Play any song, open Now Playing, and tap Offline Download to listen anytime without internet.'
+              )
             ) : (
               offlineTracks.map((item, index) => {
                 const songImg = item.image || defaultImg;

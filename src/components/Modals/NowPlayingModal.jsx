@@ -28,6 +28,8 @@ export default function NowPlayingModal() {
     setPlaybackRate,
     playbackSource,
     togglePlay,
+    pauseMusic,
+    resumeMusic,
     playNext,
     playPrevious,
     seek,
@@ -44,13 +46,24 @@ export default function NowPlayingModal() {
   const [showAudioPanel, setShowAudioPanel] = useState(false);
   const [savingOffline, setSavingOffline] = useState(false);
   const [offlineSaved, setOfflineSaved] = useState(false);
+  const [mediaMode, setMediaMode] = useState('audio'); // 'audio' | 'video'
+  const [resolvedYtId, setResolvedYtId] = useState(null);
+  const [loadingVideo, setLoadingVideo] = useState(false);
   const draggingRef = useRef(false);
   const canvasRef = useRef(null);
   const artTouchRef = useRef(null);
 
   useEffect(() => {
     setImgError(false);
-  }, [currentTrack?.image]);
+    setMediaMode('audio');
+    setResolvedYtId(null);
+  }, [currentTrack?.image, currentTrack?.track]);
+
+  useEffect(() => {
+    if (activeModal !== 'nowPlaying') {
+      setMediaMode('audio');
+    }
+  }, [activeModal]);
 
   useEffect(() => {
     const syncOfflineFlag = () => {
@@ -169,6 +182,51 @@ export default function NowPlayingModal() {
     }
   };
 
+  const activeVideoId =
+    currentTrack.youtubeId ||
+    (typeof currentTrack.id === 'string' && currentTrack.id.startsWith('yt_') ? currentTrack.id.slice(3) : null) ||
+    resolvedYtId;
+
+  const handleMediaModeSwitch = async (nextMode) => {
+    if (nextMode === mediaMode) return;
+    if (nextMode === 'audio') {
+      setMediaMode('audio');
+      resumeMusic?.();
+      return;
+    }
+    if (currentTrack?.isLiveRadio) return;
+
+    let vid = activeVideoId;
+    if (!vid) {
+      setLoadingVideo(true);
+      try {
+        const res = await fetch(`/api/yt/search?q=${encodeURIComponent(`${currentTrack.track} ${currentTrack.artist || ''}`)}`);
+        const data = await res.json();
+        if (data.success && data.videoId) {
+          vid = data.videoId;
+          setResolvedYtId(vid);
+        }
+      } catch (e) {}
+      setLoadingVideo(false);
+    }
+
+    if (!vid) {
+      showToast?.('Video unavailable', 'No music video match found for this track', 'warning');
+      return;
+    }
+    pauseMusic?.();
+    setMediaMode('video');
+  };
+
+  const sourceBadgeLabel =
+    playbackSource === 'offline'
+      ? 'Offline Cached'
+      : playbackSource === 'radio' || currentTrack.isLiveRadio
+      ? 'Live 24/7 FM Radio'
+      : playbackSource === 'youtube'
+      ? 'YouTube Official Audio'
+      : 'JioSaavn HD 320kbps';
+
   const speeds = [0.75, 1, 1.25, 1.5];
 
   return (
@@ -203,42 +261,74 @@ export default function NowPlayingModal() {
         </div>
 
         <div className="modal-body now-playing-modal-body">
-          <div
-            className="now-playing-art-wrap"
-            onTouchStart={(e) => {
-              if (e.touches.length === 1) {
-                artTouchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-              }
-            }}
-            onTouchEnd={(e) => {
-              if (!artTouchRef.current || !e.changedTouches.length) return;
-              const dx = e.changedTouches[0].clientX - artTouchRef.current.x;
-              const dy = e.changedTouches[0].clientY - artTouchRef.current.y;
-              artTouchRef.current = null;
-              if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-                if (dx < 0) playNext(false);
-                else playPrevious();
-              }
-            }}
-            style={{
-              boxShadow: ambientGlow
-                ? `0 18px 45px rgba(0, 0, 0, 0.7), 0 0 36px ${ambientGlow}`
-                : '0 18px 45px rgba(0, 0, 0, 0.7)',
-            }}
-          >
-            {currentTrack.image && !imgError ? (
-              <img
-                src={currentTrack.image}
-                alt={currentTrack.track}
-                className="now-playing-art-img"
-                onError={() => setImgError(true)}
+          {!currentTrack.isLiveRadio && (
+            <div className="now-playing-mode-toggle">
+              <button
+                type="button"
+                className={`mode-pill-btn ${mediaMode === 'audio' ? 'active' : ''}`}
+                onClick={() => handleMediaModeSwitch('audio')}
+              >
+                <i className="fas fa-headphones"></i> Audio
+              </button>
+              <button
+                type="button"
+                className={`mode-pill-btn ${mediaMode === 'video' ? 'active' : ''}`}
+                onClick={() => handleMediaModeSwitch('video')}
+                disabled={loadingVideo}
+              >
+                <i className={`fas ${loadingVideo ? 'fa-spinner fa-spin' : 'fa-video'}`}></i>{' '}
+                {loadingVideo ? 'Loading...' : 'Watch Video'}
+              </button>
+            </div>
+          )}
+
+          {mediaMode === 'video' && activeVideoId ? (
+            <div className="now-playing-video-wrap">
+              <iframe
+                src={`https://www.youtube.com/embed/${activeVideoId}?autoplay=1&start=${Math.max(0, Math.floor(currentTime || 0))}&rel=0`}
+                title={currentTrack.track}
+                allow="autoplay; encrypted-media; picture-in-picture"
+                allowFullScreen
               />
-            ) : (
-              <div className="now-playing-art-fallback">
-                <i className="fas fa-music"></i>
-              </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div
+              className="now-playing-art-wrap"
+              onTouchStart={(e) => {
+                if (e.touches.length === 1) {
+                  artTouchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                }
+              }}
+              onTouchEnd={(e) => {
+                if (!artTouchRef.current || !e.changedTouches.length) return;
+                const dx = e.changedTouches[0].clientX - artTouchRef.current.x;
+                const dy = e.changedTouches[0].clientY - artTouchRef.current.y;
+                artTouchRef.current = null;
+                if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                  if (dx < 0) playNext(false);
+                  else playPrevious();
+                }
+              }}
+              style={{
+                boxShadow: ambientGlow
+                  ? `0 18px 45px rgba(0, 0, 0, 0.7), 0 0 36px ${ambientGlow}`
+                  : '0 18px 45px rgba(0, 0, 0, 0.7)',
+              }}
+            >
+              {currentTrack.image && !imgError ? (
+                <img
+                  src={currentTrack.image}
+                  alt={currentTrack.track}
+                  className="now-playing-art-img"
+                  onError={() => setImgError(true)}
+                />
+              ) : (
+                <div className="now-playing-art-fallback">
+                  <i className="fas fa-music"></i>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="now-playing-modal-meta">
             <div className="now-playing-modal-title">
@@ -251,6 +341,9 @@ export default function NowPlayingModal() {
               </div>
             </div>
             <div className="now-playing-modal-artist">{currentTrack.artist || 'Unknown Artist'}</div>
+            <div className="now-playing-source-pill">
+              <i className="fas fa-signal"></i> {sourceBadgeLabel}
+            </div>
           </div>
 
           <canvas ref={canvasRef} id="nowPlayingVisualizer" className="now-playing-visualizer" width={280} height={34} />

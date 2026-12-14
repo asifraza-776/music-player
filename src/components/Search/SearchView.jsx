@@ -96,7 +96,7 @@ export default function SearchView() {
   const [listeningTab, setListeningTab] = useState(null);
   const [recognizingTab, setRecognizingTab] = useState(null);
 
-  const { playMusic, addToQueue, currentTrack, isPlaying, pauseMusic, resumeMusic } = usePlayer();
+  const { playMusic, addToQueue, startRadio, currentTrack, isPlaying, pauseMusic, resumeMusic } = usePlayer();
   const { isTrackLiked, toggleTrackLike } = useLibrary();
   const { openModal, showToast, pendingArtistSearch, setPendingArtistSearch } = useUI();
   const { user, accessToken, authReady } = useAuth();
@@ -1182,11 +1182,30 @@ export default function SearchView() {
                   <span className="read-more" id="readMoreBtn" onClick={() => setBioCollapsed(!bioCollapsed)}>
                     {bioCollapsed ? 'Read More' : 'Read Less'}
                   </span>
-                  {resultsData.data.artist.url && (
-                    <a href={resultsData.data.artist.url} target="_blank" rel="noreferrer" className="artist-link">
-                      <i className="fas fa-external-link-alt"></i> View Artist Profile
-                    </a>
-                  )}
+                  <div className="artist-action-bar">
+                    {resultsData.data.top_tracks && resultsData.data.top_tracks.length > 0 && (
+                      <button
+                        type="button"
+                        className="smart-mix-play-btn"
+                        onClick={() => {
+                          const first = resultsData.data.top_tracks[0];
+                          startRadio(
+                            first.name,
+                            first.artist || resultsData.data.artist.name,
+                            first.image || resultsData.data.artist.image || '',
+                            first.id || ''
+                          );
+                        }}
+                      >
+                        <i className="fas fa-broadcast-tower"></i> Start Artist Radio
+                      </button>
+                    )}
+                    {resultsData.data.artist.url && (
+                      <a href={resultsData.data.artist.url} target="_blank" rel="noreferrer" className="artist-link">
+                        <i className="fas fa-external-link-alt"></i> View Artist Profile
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1347,6 +1366,37 @@ export default function SearchView() {
                         </div>
                       );
                     })}
+                  </div>
+                </div>
+              )}
+
+              {/* Similar Artists ("Fans Also Like") */}
+              {resultsData.data.similar_artists && resultsData.data.similar_artists.length > 0 && (
+                <div className="music-section" style={{ marginTop: '34px' }}>
+                  <div className="section-header">
+                    <div className="section-title">
+                      <i className="fas fa-users"></i> Fans Also Like
+                    </div>
+                  </div>
+                  <div className="similar-artists-strip">
+                    {resultsData.data.similar_artists.map((sim, idx) => (
+                      <div
+                        key={sim.name || idx}
+                        className="search-artist-pill similar-artist-card"
+                        onClick={() => searchArtist(sim.name)}
+                      >
+                        <img
+                          src={sim.image || 'https://via.placeholder.com/150?text=Artist'}
+                          alt={sim.name}
+                          onError={(e) => {
+                            e.target.onerror = null;
+                            e.target.src = 'https://via.placeholder.com/150?text=Artist';
+                          }}
+                        />
+                        <div className="search-artist-name">{sim.name}</div>
+                        <div className="search-artist-tag">{sim.tag || 'Similar Artist'}</div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}

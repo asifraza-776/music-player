@@ -9,6 +9,7 @@ export default function ExploreView() {
   const [popularSongs, setPopularSongs] = useState([]);
   const [recentSongs, setRecentSongs] = useState([]);
   const [bhojpuriSongs, setBhojpuriSongs] = useState([]);
+  const [radioStations, setRadioStations] = useState([]);
   const [allPlaylists, setAllPlaylists] = useState([]);
   const [allAlbums, setAllAlbums] = useState([]);
   const [forYou, setForYou] = useState({ topPlayed: [], favoriteArtists: [] });
@@ -23,9 +24,11 @@ export default function ExploreView() {
   const { openModal, setCurrentView, setPendingArtistSearch } = useUI();
   const {
     playMusic,
+    playRadioStation,
     addToQueue,
     currentTrack,
     isPlaying,
+    playbackSource,
     pauseMusic,
     resumeMusic,
     recentlyPlayed,
@@ -70,7 +73,10 @@ export default function ExploreView() {
     async function loadExplore() {
       setIsLoading(true);
       try {
-        const res = await fetch('/api/saavn/featured');
+        const [res, radioRes] = await Promise.all([
+          fetch('/api/saavn/featured'),
+          fetch('/api/radio/stations').catch(() => null),
+        ]);
         const data = await res.json();
         if (data.success) {
           setPopularSongs(data.popularSongs || []);
@@ -78,6 +84,12 @@ export default function ExploreView() {
           setBhojpuriSongs(data.bhojpuriSongs || []);
           setAllPlaylists(data.playlists || []);
           setAllAlbums(data.albums || []);
+        }
+        if (radioRes) {
+          const rData = await radioRes.json().catch(() => ({}));
+          if (rData.success && Array.isArray(rData.stations)) {
+            setRadioStations(rData.stations);
+          }
         }
       } catch (err) {
         console.warn('Failed to load explore:', err);
@@ -87,6 +99,53 @@ export default function ExploreView() {
     }
     loadExplore();
   }, []);
+
+  const getSmartMixConfig = () => {
+    const hr = new Date().getHours();
+    if (hr >= 5 && hr < 12) {
+      return {
+        title: 'Morning Fresh Mix',
+        subtitle: 'Acoustic, romantic & uplifting hits to start your day',
+        icon: 'fa-sun',
+        gradient: 'linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(0, 242, 254, 0.14))',
+        pool: [...popularSongs.slice(0, 8), ...recentSongs.slice(0, 6)],
+      };
+    }
+    if (hr >= 12 && hr < 17) {
+      return {
+        title: 'Afternoon Energy Mix',
+        subtitle: 'Non-stop Bollywood, Punjabi & Bhojpuri power anthems',
+        icon: 'fa-bolt',
+        gradient: 'linear-gradient(135deg, rgba(0, 242, 254, 0.2), rgba(59, 130, 246, 0.16))',
+        pool: [...popularSongs.slice(0, 6), ...bhojpuriSongs.slice(0, 4), ...recentSongs.slice(0, 4)],
+      };
+    }
+    if (hr >= 17 && hr < 21) {
+      return {
+        title: 'Evening Drive Mix',
+        subtitle: 'Sunset melodies & highway favorites curated for right now',
+        icon: 'fa-car-side',
+        gradient: 'linear-gradient(135deg, rgba(255, 8, 68, 0.2), rgba(249, 115, 22, 0.16))',
+        pool: [...recentSongs.slice(0, 7), ...popularSongs.slice(0, 7)],
+      };
+    }
+    return {
+      title: 'Late Night Chill Mix',
+      subtitle: 'Soulful, slow & midnight favorites for calm listening',
+      icon: 'fa-moon',
+      gradient: 'linear-gradient(135deg, rgba(139, 92, 246, 0.24), rgba(0, 242, 254, 0.14))',
+      pool: [...recentSongs.slice(0, 6), ...popularSongs.slice(0, 8)],
+    };
+  };
+
+  const smartMix = getSmartMixConfig();
+  const handlePlaySmartMix = (shuffleFirst = false) => {
+    const rawPool = smartMix.pool.filter((s) => s && s.title);
+    if (rawPool.length === 0) return;
+    const list = shuffleFirst ? [...rawPool].sort(() => Math.random() - 0.5) : rawPool;
+    const queue = list.map((s) => ({ track: s.title, artist: s.artist, image: s.image || '', id: s.id || '' }));
+    playMusic(queue[0].track, queue[0].artist, queue[0].image, queue, 0);
+  };
 
   const handleCategoryChange = (cat) => {
     setActiveCategory(cat);
@@ -324,6 +383,27 @@ export default function ExploreView() {
         </div>
       ) : (
         <>
+          {/* Time-of-Day Smart Mix Hero Card */}
+          {activeCategory === 'All' && smartMix.pool.length > 0 && (
+            <div className="smart-mix-banner" style={{ background: smartMix.gradient }}>
+              <div className="smart-mix-left">
+                <div className="smart-mix-badge">
+                  <i className={`fas ${smartMix.icon}`}></i> SMART MIX FOR NOW
+                </div>
+                <h3 className="smart-mix-title">{smartMix.title}</h3>
+                <p className="smart-mix-sub">{smartMix.subtitle}</p>
+              </div>
+              <div className="smart-mix-actions">
+                <button type="button" className="smart-mix-play-btn" onClick={() => handlePlaySmartMix(false)}>
+                  <i className="fas fa-play"></i> Play Mix
+                </button>
+                <button type="button" className="mini-action-btn" onClick={() => handlePlaySmartMix(true)}>
+                  <i className="fas fa-random"></i> Shuffle
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* 0. Recently Played / Jump Back In */}
           {activeCategory === 'All' && recentlyPlayed && recentlyPlayed.length > 0 && (
             <div className="music-section" id="exploreRecentPlayedSection" style={{ marginBottom: '26px' }}>
@@ -597,6 +677,55 @@ export default function ExploreView() {
                   </span>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* 24/7 Live Desi & Lo-Fi Radio Stations */}
+          {activeCategory === 'All' && radioStations.length > 0 && (
+            <div className="music-section" id="exploreRadioSection" style={{ marginTop: '40px' }}>
+              <div className="section-header">
+                <div className="section-title">
+                  <i className="fas fa-broadcast-tower" style={{ color: 'var(--neon-cyan)' }}></i> 24/7 Live FM &amp; Desi Radio
+                </div>
+              </div>
+              <div className="live-radio-strip">
+                {radioStations.map((st, idx) => {
+                  const isThisStation =
+                    playbackSource === 'radio' &&
+                    currentTrack?.isLiveRadio &&
+                    currentTrack?.track === st.name;
+                  return (
+                    <div
+                      key={st.id || idx}
+                      className={`live-radio-card ${isThisStation && isPlaying ? 'active' : ''}`}
+                      onClick={() => {
+                        if (isThisStation) {
+                          if (isPlaying) pauseMusic();
+                          else resumeMusic();
+                        } else {
+                          playRadioStation(st);
+                        }
+                      }}
+                    >
+                      <div className="live-radio-cover">
+                        <img
+                          src={st.image}
+                          alt={st.name}
+                          onError={(e) => {
+                            e.target.onerror = null;
+                            e.target.src = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
+                          }}
+                        />
+                        <span className="live-radio-pill">
+                          <span className="live-radio-dot"></span> LIVE
+                        </span>
+                      </div>
+                      <div className="live-radio-name">{st.name}</div>
+                      <div className="live-radio-tags">{st.tags || st.codec}</div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 

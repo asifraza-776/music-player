@@ -64,6 +64,7 @@ export function PlayerProvider({ children }) {
   const eqFiltersRef = useRef(null);
   const analyserRef = useRef(null);
   const analyserBufRef = useRef(null);
+  const radioAudioRef = useRef(null);
   const offlineBlobUrlRef = useRef(null);
   const eqSourceInitRef = useRef(false);
   const eqPresetRef = useRef(eqPreset);
@@ -597,6 +598,11 @@ export function PlayerProvider({ children }) {
       audioRef.current.removeAttribute('src');
       audioRef.current.load();
     }
+    if (radioAudioRef.current) {
+      radioAudioRef.current.pause();
+      radioAudioRef.current.removeAttribute('src');
+      radioAudioRef.current.load();
+    }
     if (offlineBlobUrlRef.current) {
       try { URL.revokeObjectURL(offlineBlobUrlRef.current); } catch (e) {}
       offlineBlobUrlRef.current = null;
@@ -763,6 +769,9 @@ export function PlayerProvider({ children }) {
     if (audioRef.current && !audioRef.current.paused) {
       audioRef.current.pause();
     }
+    if (radioAudioRef.current && !radioAudioRef.current.paused) {
+      radioAudioRef.current.pause();
+    }
     if (playbackSourceRef.current === 'youtube' && ytPlayerRef.current && ytPlayerRef.current.pauseVideo) {
       try {
         ytPlayerRef.current.pauseVideo();
@@ -775,7 +784,10 @@ export function PlayerProvider({ children }) {
   }, []);
 
   const resumeMusic = useCallback(() => {
-    if (audioRef.current && audioRef.current.src && audioRef.current.paused) {
+    if (playbackSourceRef.current === 'radio' && radioAudioRef.current && radioAudioRef.current.src) {
+      radioAudioRef.current.play().catch((err) => console.warn('Resume radio failed:', err));
+      setIsPlaying(true);
+    } else if (audioRef.current && audioRef.current.src && audioRef.current.paused) {
       ensureAudioEqualizer();
       audioRef.current.play().catch((err) => console.warn('Resume audio play failed:', err));
       setIsPlaying(true);
@@ -910,6 +922,11 @@ export function PlayerProvider({ children }) {
       audioRef.current.currentTime = 0;
       audioRef.current.removeAttribute('src');
       audioRef.current.load();
+    }
+    if (radioAudioRef.current) {
+      radioAudioRef.current.pause();
+      radioAudioRef.current.removeAttribute('src');
+      radioAudioRef.current.load();
     }
     if (ytPlayerRef.current && ytPlayerRef.current.stopVideo) {
       try {
@@ -1097,12 +1114,71 @@ export function PlayerProvider({ children }) {
     if (val > 0) lastVolumeRef.current = val;
     setIsMuted(val === 0);
     if (audioRef.current) audioRef.current.volume = val / 100;
+    if (radioAudioRef.current) radioAudioRef.current.volume = val / 100;
     if (ytPlayerRef.current && ytPlayerRef.current.setVolume) {
       try {
         ytPlayerRef.current.setVolume(val);
       } catch (e) {}
     }
   }, []);
+
+  const playRadioStation = useCallback(async (station) => {
+    if (!station?.streamUrl) return;
+    playRequestIdRef.current++;
+    const reqId = playRequestIdRef.current;
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
+    }
+    if (ytPlayerRef.current && ytPlayerRef.current.stopVideo) {
+      try {
+        ytPlayerRef.current.stopVideo();
+      } catch (e) {}
+    }
+    if (!radioAudioRef.current) {
+      radioAudioRef.current = new Audio();
+      radioAudioRef.current.preload = 'none';
+    }
+
+    const radioMeta = {
+      track: station.name,
+      sourceTitle: station.name,
+      artist: station.tags || 'Live 24/7 FM Radio',
+      image: station.image || '',
+      id: station.id || '',
+      streamUrl: station.streamUrl,
+      isLiveRadio: true,
+    };
+
+    setIsPlayerVisible(true);
+    setIsLoading(true);
+    setCurrentTime(0);
+    setDuration(0);
+    setPlaybackSource('radio');
+    setCurrentTrack(radioMeta);
+    setPlaylistQueue([radioMeta]);
+    setCurrentTrackIndex(0);
+    computeAmbientGlow(station.image);
+
+    try {
+      const rAudio = radioAudioRef.current;
+      rAudio.pause();
+      rAudio.src = station.streamUrl;
+      rAudio.volume = isMutedRef.current ? 0 : volumeRef.current / 100;
+      await rAudio.play();
+      if (playRequestIdRef.current !== reqId) return;
+      setIsPlaying(true);
+      setIsLoading(false);
+      showToast?.(`Live Radio: ${station.name}`, 'Streaming 24/7 FM audio', 'success');
+    } catch (err) {
+      if (playRequestIdRef.current !== reqId) return;
+      setIsPlaying(false);
+      setIsLoading(false);
+      showToast?.('Radio stream unavailable', 'Try another live station', 'warning');
+    }
+  }, [computeAmbientGlow, showToast]);
 
   const toggleMute = useCallback(() => {
     if (isMuted) {
@@ -1260,6 +1336,7 @@ export function PlayerProvider({ children }) {
         removeFromQueue,
         clearQueue,
         startRadio,
+        playRadioStation,
         changeVolume,
         toggleMute,
         toggleShuffle,

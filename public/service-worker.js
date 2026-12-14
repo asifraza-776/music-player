@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v55-youtube-everywhere-mobile-polish';
+const CACHE_NAME = 'melodysphere-v56-all-5-pro-features';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
