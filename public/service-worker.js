@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v62-lyrics-sync-search-and-seek';
+const CACHE_NAME = 'melodysphere-v63-clean-console-final-ready';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

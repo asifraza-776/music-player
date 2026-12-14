@@ -285,7 +285,7 @@ export default function NowPlayingModal() {
           {mediaMode === 'video' && activeVideoId ? (
             <div className="now-playing-video-wrap">
               <iframe
-                src={`https://www.youtube.com/embed/${activeVideoId}?autoplay=1&start=${Math.max(0, Math.floor(currentTime || 0))}&rel=0`}
+                src={`https://www.youtube-nocookie.com/embed/${activeVideoId}?autoplay=1&start=${Math.max(0, Math.floor(currentTime || 0))}&rel=0`}
                 title={currentTrack.track}
                 allow="autoplay; encrypted-media; picture-in-picture"
                 allowFullScreen

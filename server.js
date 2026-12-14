@@ -1406,7 +1406,7 @@ app.get("/api/yt/search", async (req, res) => {
     if (videoId) {
       res.json({ success: true, videoId, url: `https://www.youtube.com/watch?v=${videoId}` });
     } else {
-      res.status(404).json({ success: false, error: "No video found" });
+      res.json({ success: false, error: "No video found" });
     }
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -1480,13 +1480,13 @@ app.get("/api/saavn/search", async (req, res) => {
     }
 
     if (!song) {
-      return res.status(404).json({ success: false, error: "Song not found on JioSaavn" });
+      return res.json({ success: false, fallback: "youtube", error: "Song not found on JioSaavn" });
     }
 
     const encUrl = song.encrypted_media_url || (song.more_info && song.more_info.encrypted_media_url);
 
     if (!encUrl) {
-      return res.status(404).json({ success: false, error: "Audio stream not found" });
+      return res.json({ success: false, fallback: "youtube", error: "Audio stream not found" });
     }
 
     // Generate Auth Token for direct 320kbps CDN URL
@@ -1499,7 +1499,7 @@ app.get("/api/saavn/search", async (req, res) => {
     const tokenData = await tokenRes.json();
 
     if (!tokenData.auth_url) {
-      return res.status(404).json({ success: false, error: "Failed to generate stream URL" });
+      return res.json({ success: false, fallback: "youtube", error: "Failed to generate stream URL" });
     }
 
     // High resolution album/track artwork
@@ -1690,7 +1690,7 @@ app.get(["/api/saavn/lyrics", "/api/lyrics"], async (req, res) => {
       } catch (err) {}
     }
 
-    res.status(404).json({ success: false, error: "Lyrics not available for this song" });
+    res.json({ success: false, error: "Lyrics not available for this song" });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1767,6 +1767,34 @@ app.get("/api/saavn/radio", async (req, res) => {
         duration: s.more_info?.duration || s.duration || ""
       });
       if (tracks.length >= 15) break;
+    }
+
+    // 3. Supplement via iTunes Search for Pakistani OSTs / Indie artists absent on JioSaavn
+    if (tracks.length < 5 && searchQuery) {
+      try {
+        const itRes = await fetchWithTimeout(
+          `https://itunes.apple.com/search?term=${encodeURIComponent(searchQuery)}&entity=song&limit=15`,
+          {},
+          4000
+        );
+        const itData = await itRes.json();
+        const itList = Array.isArray(itData?.results) ? itData.results : [];
+        for (const t of itList) {
+          const tTitle = (t.trackName || "").trim();
+          const tArtist = (t.artistName || primaryArtist || "Unknown Artist").trim();
+          const key = tTitle.replace(/\(.*?\)/g, "").trim().toLowerCase();
+          if (!tTitle || !key || key === seedLower || seen.has(key)) continue;
+          seen.add(key);
+          tracks.push({
+            id: String(t.trackId || ""),
+            track: tTitle,
+            artist: tArtist,
+            image: t.artworkUrl100 ? t.artworkUrl100.replace("100x100", "600x600") : "",
+            duration: t.trackTimeMillis ? String(Math.round(t.trackTimeMillis / 1000)) : ""
+          });
+          if (tracks.length >= 15) break;
+        }
+      } catch (e) {}
     }
 
     res.json({ success: true, tracks });

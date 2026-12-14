@@ -454,11 +454,12 @@ export function PlayerProvider({ children }) {
     audio.addEventListener('ended', handleEnded);
     audio.addEventListener('error', handleError);
 
-    // Initialize YouTube IFrame API
+    // Initialize YouTube IFrame API (Privacy-Enhanced nocookie host minimizes tracker logs)
     window.onYouTubeIframeAPIReady = () => {
       ytPlayerRef.current = new window.YT.Player('youtubePlayer', {
         height: '1',
         width: '1',
+        host: 'https://www.youtube-nocookie.com',
         playerVars: {
           autoplay: 1,
           controls: 0,
@@ -719,7 +720,6 @@ export function PlayerProvider({ children }) {
 
       // 2. Fallback to YouTube
       if (playRequestIdRef.current !== reqId) return;
-      console.log('JioSaavn stream unavailable, using YouTube fallback...');
       const ytRes = await fetch(`/api/yt/search?q=${encodeURIComponent(track + ' ' + artist)}`);
       if (playRequestIdRef.current !== reqId) return;
       const ytData = await ytRes.json();
@@ -1138,8 +1138,19 @@ export function PlayerProvider({ children }) {
       } catch (e) {}
     }
     if (!radioAudioRef.current) {
-      radioAudioRef.current = new Audio();
-      radioAudioRef.current.preload = 'none';
+      const ra = new Audio();
+      ra.preload = 'none';
+      ra.addEventListener('play', () => setIsPlaying(true));
+      ra.addEventListener('pause', () => {
+        if (playbackSourceRef.current === 'radio') setIsPlaying(false);
+      });
+      ra.addEventListener('error', () => {
+        if (playbackSourceRef.current === 'radio') {
+          setIsPlaying(false);
+          setIsLoading(false);
+        }
+      });
+      radioAudioRef.current = ra;
     }
 
     const radioMeta = {
