@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v48-mobile-modal-clearance';
+const CACHE_NAME = 'melodysphere-v49-smart-fallback-ost';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

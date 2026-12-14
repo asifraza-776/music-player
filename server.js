@@ -530,14 +530,45 @@ function normTrackTitle(str) {
 
 function fuzzyTrackKey(str) {
   return normTrackTitle(str)
-    .replace(/aa/g, 'a')
-    .replace(/ee/g, 'i')
-    .replace(/oo/g, 'u')
+    .replace(/(.)\1+/g, '$1')
     .replace(/kh/g, 'k')
     .replace(/gh/g, 'g')
     .replace(/sh/g, 's')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function isTrackRelevant(trackTitle, trackAlbum, trackArtist, rawQuery) {
+  const qNorm = normTrackTitle(rawQuery);
+  const qWords = qNorm
+    .split(' ')
+    .map((w) => fuzzyTrackKey(w))
+    .filter((w) => w.length >= 2);
+  if (qWords.length === 0) return true;
+
+  const targetWords = fuzzyTrackKey(`${trackTitle || ''} ${trackAlbum || ''} ${trackArtist || ''}`)
+    .split(' ')
+    .filter(Boolean);
+  if (targetWords.length === 0) return false;
+
+  const significant = qWords.filter((w) => w.length >= 3);
+  const checkWords = significant.length > 0 ? significant : qWords;
+
+  let matchedCount = 0;
+  let longestMatchedLen = 0;
+
+  for (const qw of checkWords) {
+    const isMatch = targetWords.some(
+      (tw) => tw === qw || (qw.length >= 4 && tw.length >= 4 && (tw.startsWith(qw) || qw.startsWith(tw)))
+    );
+    if (isMatch) {
+      matchedCount++;
+      if (qw.length > longestMatchedLen) longestMatchedLen = qw.length;
+    }
+  }
+
+  if (checkWords.length <= 1) return matchedCount >= 1;
+  return matchedCount >= 2 || longestMatchedLen >= 5;
 }
 
 function isLowQualityVariant(songObj, rawQuery) {
@@ -681,19 +712,69 @@ async function searchSaavnSmart(trackQuery, artistQuery = '', limit = 30) {
   return rankSaavnTracks(Array.from(byId.values()), fullQuery);
 }
 
-// Search Track with JioSaavn (authentic HD 500x500 movie/album artwork & metadata) + iTunes fallback
+// Search Track with JioSaavn (relevant HD results) + smart fuzzy iTunes + YouTube OST/music fallback
+async function searchYouTubeTracks(rawQuery, limit = 8) {
+  if (!rawQuery) return [];
+  try {
+    const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(rawQuery + ' song')}`;
+    const response = await fetchWithTimeout(searchUrl, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }
+    }, 5000);
+    const html = await response.text();
+    const regex = /"videoRenderer":\{"videoId":"([a-zA-Z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]+)"/g;
+    const seen = new Set();
+    const candidates = [];
+    let m;
+    while ((m = regex.exec(html)) !== null && candidates.length < 20) {
+      const videoId = m[1];
+      const title = m[2].replace(/\\u0026/g, '&').replace(/\\"/g, '"').trim();
+      if (!seen.has(videoId) && title) {
+        seen.add(videoId);
+        const isDramaEp = /\b(episode\s*\d+|ep\s*\d+|teaser|promo|trailer|review|reaction|making|interview|behind the scenes)\b/i.test(title);
+        const isSlowed = /\b(slowed|reverb|8d)\b/i.test(title) && !/\b(slowed|reverb|8d)\b/i.test(rawQuery);
+        candidates.push({ videoId, title, penalty: (isDramaEp ? 2 : 0) + (isSlowed ? 1 : 0) });
+      }
+    }
+    candidates.sort((a, b) => a.penalty - b.penalty);
+    return candidates.slice(0, limit).map((c) => {
+      const cleanParts = c.title.split('|')[0].trim();
+      return {
+        name: cleanParts || c.title,
+        artist: 'YouTube Audio',
+        album: 'OST / Official Video',
+        year: '',
+        duration: '',
+        image: `https://i.ytimg.com/vi/${c.videoId}/hqdefault.jpg`,
+        has_lyrics: false,
+        id: `yt_${c.videoId}`
+      };
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
 app.get("/api/track/search", async (req, res) => {
   try {
     const track = (req.query.q || "Tum Hi Ho").trim();
     const artist = (req.query.artist || "").trim();
-    console.log(`🎶 Searching for track: ${track} ${artist}`.trim());
+    const fullQuery = `${track} ${artist}`.trim();
+    console.log(`🎶 Searching for track: ${fullQuery}`);
 
     const raw = await searchSaavnSmart(track, artist, 30);
+    const relevantRaw = raw.filter((s) =>
+      isTrackRelevant(
+        decodeHtml(s.song || s.title || ''),
+        decodeHtml(s.album || ''),
+        decodeHtml(s.singers || s.primary_artists || s.music || ''),
+        fullQuery
+      )
+    );
 
     // Deduplicate songs by title + album to avoid repetitive compilation rows
     const seen = new Set();
     const results = [];
-    for (const s of raw) {
+    for (const s of relevantRaw) {
       const title = decodeHtml(s.song || s.title || '').trim();
       const artistName = decodeHtml(s.singers || s.primary_artists || s.music || '').trim();
       const albumName = decodeHtml(s.album || '').trim();
@@ -714,25 +795,80 @@ app.get("/api/track/search", async (req, res) => {
       }
     }
 
-    // Fallback to iTunes Search API if JioSaavn returned 0 results
+    // Fallback to Smart iTunes Search + YouTube if JioSaavn has no relevant matches
     if (results.length === 0) {
+      const wordsNoSingle = normTrackTitle(track).split(' ').filter((w) => w.length >= 2);
+      const collapsedWords = wordsNoSingle.map((w) => w.replace(/(.)\1+/g, '$1'));
+      const itunesTerms = [
+        fullQuery,
+        collapsedWords.join(' '),
+        wordsNoSingle.slice(0, 2).join(' '),
+        wordsNoSingle.slice(-2).join(' ')
+      ].filter((q, idx, arr) => q && q.length >= 3 && arr.indexOf(q) === idx);
+
+      const itunesSeen = new Set();
+      const itTracks = [];
+
       try {
-        const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=15`;
-        const itRes = await fetch(itunesUrl);
-        const itData = await itRes.json();
-        const itTracks = (itData.results || []).map((t) => ({
-          name: t.trackName,
-          artist: t.artistName || artist || 'Unknown Artist',
-          album: t.collectionName || '',
-          year: t.releaseDate ? String(t.releaseDate).slice(0, 4) : '',
-          duration: t.trackTimeMillis ? String(Math.round(t.trackTimeMillis / 1000)) : '',
-          image: t.artworkUrl100 ? t.artworkUrl100.replace('100x100', '600x600') : null,
-          has_lyrics: false,
-          id: String(t.trackId || '')
-        })).filter((t) => t.name);
-        return res.json({ success: true, results: itTracks });
+        const itBatches = await Promise.all(
+          itunesTerms.slice(0, 3).map(async (term) => {
+            try {
+              const r = await fetchWithTimeout(
+                `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=10`,
+                {},
+                4000
+              );
+              const d = await r.json();
+              return Array.isArray(d.results) ? d.results : [];
+            } catch (e) {
+              return [];
+            }
+          })
+        );
+
+        for (const batch of itBatches) {
+          for (const t of batch) {
+            if (!t?.trackName) continue;
+            const key = `${t.trackName.toLowerCase().trim()}|${(t.artistName || '').toLowerCase().trim()}`;
+            if (itunesSeen.has(key)) continue;
+            if (!isTrackRelevant(t.trackName, t.collectionName || '', t.artistName || '', fullQuery)) continue;
+            itunesSeen.add(key);
+            itTracks.push({
+              name: t.trackName,
+              artist: t.artistName || artist || 'Unknown Artist',
+              album: t.collectionName || '',
+              year: t.releaseDate ? String(t.releaseDate).slice(0, 4) : '',
+              duration: t.trackTimeMillis ? String(Math.round(t.trackTimeMillis / 1000)) : '',
+              image: t.artworkUrl100 ? t.artworkUrl100.replace('100x100', '600x600') : null,
+              has_lyrics: false,
+              id: String(t.trackId || '')
+            });
+          }
+        }
       } catch (itErr) {
         console.warn("iTunes track fallback error:", itErr.message);
+      }
+
+      if (itTracks.length > 0) {
+        const qFirstWord = wordsNoSingle[0] || '';
+        const qSecondWord = wordsNoSingle[1] || '';
+        itTracks.sort((a, b) => {
+          const scoreTitle = (item) => {
+            const tLow = fuzzyTrackKey(item.name || '');
+            let s = 0;
+            if (qFirstWord && tLow.startsWith(fuzzyTrackKey(qFirstWord))) s += 10;
+            if (qSecondWord && tLow.includes(fuzzyTrackKey(qSecondWord))) s += 5;
+            s -= tLow.length * 0.01;
+            return s;
+          };
+          return scoreTitle(b) - scoreTitle(a);
+        });
+        return res.json({ success: true, results: itTracks.slice(0, 20) });
+      }
+
+      const ytTracks = await searchYouTubeTracks(fullQuery, 10);
+      if (ytTracks.length > 0) {
+        return res.json({ success: true, results: ytTracks });
       }
     }
 
@@ -802,20 +938,15 @@ app.get("/api/charts", (req, res) => {
   }
 });
 
-// YouTube Search Proxy
+// YouTube Search Proxy (prefers official audio/OST tracks over episodes/trailers)
 app.get("/api/yt/search", async (req, res) => {
   try {
-    const query = req.query.q;
+    const query = (req.query.q || "").trim();
     if (!query) return res.status(400).json({ error: "Missing query" });
-    const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
-    const response = await fetchWithTimeout(searchUrl, {
-      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36" }
-    }, 5000);
-    const html = await response.text();
-    const match = html.match(/"videoId":"([a-zA-Z0-9_-]{11})"/);
-    const videoId = match ? match[1] : null;
+    const tracks = await searchYouTubeTracks(query, 3);
+    const videoId = tracks[0]?.id ? tracks[0].id.replace(/^yt_/, '') : null;
     if (videoId) {
-      res.json({ success: true, videoId: videoId, url: `https://www.youtube.com/watch?v=${videoId}` });
+      res.json({ success: true, videoId, url: `https://www.youtube.com/watch?v=${videoId}` });
     } else {
       res.status(404).json({ success: false, error: "No video found" });
     }
@@ -836,7 +967,7 @@ app.get("/api/saavn/search", async (req, res) => {
     let song = null;
 
     // 1. Exact track lookup by JioSaavn song ID when available (guarantees exact song, never swaps to cover/DJ)
-    if (requestedId && !/^\d{7,}$/.test(requestedId)) {
+    if (requestedId && !/^\d{7,}$/.test(requestedId) && !requestedId.startsWith('yt_')) {
       try {
         const detailUrl = `https://www.jiosaavn.com/api.php?__call=song.getDetails&_format=json&_marker=0&cc=in&pids=${encodeURIComponent(requestedId)}`;
         const detailRes = await fetchWithTimeout(detailUrl, { headers: SAAVN_HEADERS }, 4500);
@@ -848,14 +979,22 @@ app.get("/api/saavn/search", async (req, res) => {
       } catch (e) {}
     }
 
-    // 2. Smart multi-query search + vocal/popularity ranking fallback
-    if (!song && rawQuery) {
+    // 2. Smart multi-query search + strict relevance gate so unrelated Saavn songs allow YouTube fallback
+    if (!song && rawQuery && !requestedId.startsWith('yt_')) {
       const ranked = await searchSaavnSmart(rawQuery, '', 20);
-      const playable = ranked.filter(s => !!(s.encrypted_media_url || (s.more_info && s.more_info.encrypted_media_url)));
+      const relevant = ranked.filter((s) =>
+        isTrackRelevant(
+          decodeHtml(s.song || s.title || ''),
+          decodeHtml(s.album || ''),
+          decodeHtml(s.singers || s.primary_artists || s.music || ''),
+          rawQuery
+        )
+      );
+      const playable = relevant.filter(s => !!(s.encrypted_media_url || (s.more_info && s.more_info.encrypted_media_url)));
       if (playable.length > 0) {
         song = playable[0];
-      } else if (ranked.length > 0) {
-        song = ranked[0];
+      } else if (relevant.length > 0) {
+        song = relevant[0];
       }
     }
 

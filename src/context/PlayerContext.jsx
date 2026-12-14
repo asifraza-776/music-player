@@ -634,6 +634,21 @@ export function PlayerProvider({ children }) {
         }
       }
 
+      // 0.5 Direct YouTube ID playback when track came from YouTube fallback search
+      if (queueId && typeof queueId === 'string' && queueId.startsWith('yt_')) {
+        const directYtId = queueId.slice(3);
+        if (directYtId && ytPlayerRef.current?.loadVideoById) {
+          setPlaybackSource('youtube');
+          try { ytPlayerRef.current.setVolume?.(isMutedRef.current ? 0 : volumeRef.current); } catch (e) {}
+          ytPlayerRef.current.loadVideoById(directYtId);
+          setIsPlaying(true);
+          setIsLoading(false);
+          isChangingSongRef.current = false;
+          setCurrentTrack((prev) => ({ ...prev, streamUrl: null, youtubeId: directYtId }));
+          return;
+        }
+      }
+
       // 1. Try JioSaavn direct high quality stream (pass exact track ID if available)
       const cleanArtistForQuery = artist && !/unknown artist/i.test(artist) ? artist : '';
       const saavnQuery = `${track} ${cleanArtistForQuery}`.trim();
