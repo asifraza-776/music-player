@@ -220,12 +220,12 @@ export default function NowPlayingModal() {
 
   const sourceBadgeLabel =
     playbackSource === 'offline'
-      ? 'Offline Cached'
+      ? 'MelodySphere Offline HD'
       : playbackSource === 'radio' || currentTrack.isLiveRadio
-      ? 'Live 24/7 FM Radio'
-      : playbackSource === 'youtube'
-      ? 'YouTube Official Audio'
-      : 'JioSaavn HD 320kbps';
+      ? 'MelodySphere Live FM'
+      : playbackSource === 'youtube' || mediaMode === 'video'
+      ? 'MelodySphere YouTube HD'
+      : 'MelodySphere HD 320kbps';
 
   const speeds = [0.75, 1, 1.25, 1.5];
 
@@ -238,8 +238,18 @@ export default function NowPlayingModal() {
         if (e.target === e.currentTarget) closeModal();
       }}
     >
-      <div className="modal-card now-playing-modal-card">
-        <div className="modal-header">
+      <div
+        className="modal-card now-playing-modal-card"
+        style={{ '--np-glow': ambientGlow || 'rgba(0, 242, 254, 0.38)' }}
+      >
+        {currentTrack.image && !imgError && (
+          <div
+            className="now-playing-ambient-bg"
+            style={{ backgroundImage: `url(${currentTrack.image})` }}
+            aria-hidden="true"
+          />
+        )}
+        <div className="modal-header now-playing-modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <i className="fas fa-compact-disc fa-spin" style={{ color: 'var(--neon-cyan)', animationDuration: isPlaying ? '4s' : '0s' }}></i>
             <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#fff' }}>Now Playing</h3>
@@ -256,97 +266,111 @@ export default function NowPlayingModal() {
             >
               <i className="fas fa-sliders-h"></i> EQ
             </button>
-            <i className="fas fa-times close-modal" onClick={closeModal} title="Close"></i>
+            <button
+              type="button"
+              className="now-playing-minimize-btn"
+              onClick={closeModal}
+              title="Minimize Player"
+              aria-label="Minimize Now Playing"
+            >
+              <i className="fas fa-chevron-down"></i>
+            </button>
           </div>
         </div>
 
         <div className="modal-body now-playing-modal-body">
-          {!currentTrack.isLiveRadio && (
-            <div className="now-playing-mode-toggle">
-              <button
-                type="button"
-                className={`mode-pill-btn ${mediaMode === 'audio' ? 'active' : ''}`}
-                onClick={() => handleMediaModeSwitch('audio')}
-              >
-                <i className="fas fa-headphones"></i> Audio
-              </button>
-              <button
-                type="button"
-                className={`mode-pill-btn ${mediaMode === 'video' ? 'active' : ''}`}
-                onClick={() => handleMediaModeSwitch('video')}
-                disabled={loadingVideo}
-              >
-                <i className={`fas ${loadingVideo ? 'fa-spinner fa-spin' : 'fa-video'}`}></i>{' '}
-                {loadingVideo ? 'Loading...' : 'Watch Video'}
-              </button>
-            </div>
-          )}
-
-          {mediaMode === 'video' && activeVideoId ? (
-            <div className="now-playing-video-wrap">
-              <iframe
-                src={`https://www.youtube-nocookie.com/embed/${activeVideoId}?autoplay=1&start=${Math.max(0, Math.floor(currentTime || 0))}&rel=0`}
-                title={currentTrack.track}
-                allow="autoplay; encrypted-media; picture-in-picture"
-                allowFullScreen
-              />
-            </div>
-          ) : (
-            <div
-              className="now-playing-art-wrap"
-              onTouchStart={(e) => {
-                if (e.touches.length === 1) {
-                  artTouchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-                }
-              }}
-              onTouchEnd={(e) => {
-                if (!artTouchRef.current || !e.changedTouches.length) return;
-                const dx = e.changedTouches[0].clientX - artTouchRef.current.x;
-                const dy = e.changedTouches[0].clientY - artTouchRef.current.y;
-                artTouchRef.current = null;
-                if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-                  if (dx < 0) playNext(false);
-                  else playPrevious();
-                }
-              }}
-              style={{
-                boxShadow: ambientGlow
-                  ? `0 18px 45px rgba(0, 0, 0, 0.7), 0 0 36px ${ambientGlow}`
-                  : '0 18px 45px rgba(0, 0, 0, 0.7)',
-              }}
-            >
-              {currentTrack.image && !imgError ? (
-                <img
-                  src={currentTrack.image}
-                  alt={currentTrack.track}
-                  className="now-playing-art-img"
-                  onError={() => setImgError(true)}
-                />
+          <div className="now-playing-hero-grid">
+            <div className="now-playing-hero-media">
+              {mediaMode === 'video' && activeVideoId ? (
+                <div className="now-playing-video-wrap">
+                  <iframe
+                    src={`https://www.youtube-nocookie.com/embed/${activeVideoId}?autoplay=1&start=${Math.max(0, Math.floor(currentTime || 0))}&rel=0`}
+                    title={currentTrack.track}
+                    allow="autoplay; encrypted-media; picture-in-picture"
+                    allowFullScreen
+                  />
+                </div>
               ) : (
-                <div className="now-playing-art-fallback">
-                  <i className="fas fa-music"></i>
+                <div
+                  className="now-playing-art-wrap"
+                  onTouchStart={(e) => {
+                    if (e.touches.length === 1) {
+                      artTouchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                    }
+                  }}
+                  onTouchEnd={(e) => {
+                    if (!artTouchRef.current || !e.changedTouches.length) return;
+                    const dx = e.changedTouches[0].clientX - artTouchRef.current.x;
+                    const dy = e.changedTouches[0].clientY - artTouchRef.current.y;
+                    artTouchRef.current = null;
+                    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                      if (dx < 0) playNext(false);
+                      else playPrevious();
+                    }
+                  }}
+                  style={{
+                    boxShadow: ambientGlow
+                      ? `0 18px 45px rgba(0, 0, 0, 0.7), 0 0 36px ${ambientGlow}`
+                      : '0 18px 45px rgba(0, 0, 0, 0.7)',
+                  }}
+                >
+                  {currentTrack.image && !imgError ? (
+                    <img
+                      src={currentTrack.image}
+                      alt={currentTrack.track}
+                      className="now-playing-art-img"
+                      onError={() => setImgError(true)}
+                    />
+                  ) : (
+                    <div className="now-playing-art-fallback">
+                      <i className="fas fa-music"></i>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-          )}
 
-          <div className="now-playing-modal-meta">
-            <div className="now-playing-modal-title">
-              <span>{currentTrack.track}</span>
-              <div className={`equalizer-waves ${isPlaying ? '' : 'paused'}`} style={{ display: 'inline-flex', marginLeft: '8px' }}>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
+            <div className="now-playing-hero-info">
+              {!currentTrack.isLiveRadio && (
+                <div className="now-playing-mode-toggle">
+                  <button
+                    type="button"
+                    className={`mode-pill-btn ${mediaMode === 'audio' ? 'active' : ''}`}
+                    onClick={() => handleMediaModeSwitch('audio')}
+                  >
+                    <i className="fas fa-headphones"></i> Audio
+                  </button>
+                  <button
+                    type="button"
+                    className={`mode-pill-btn ${mediaMode === 'video' ? 'active' : ''}`}
+                    onClick={() => handleMediaModeSwitch('video')}
+                    disabled={loadingVideo}
+                  >
+                    <i className={`fas ${loadingVideo ? 'fa-spinner fa-spin' : 'fa-video'}`}></i>{' '}
+                    {loadingVideo ? 'Loading...' : 'Watch Video'}
+                  </button>
+                </div>
+              )}
+
+              <div className="now-playing-modal-meta">
+                <div className="now-playing-modal-title">
+                  <span>{currentTrack.track}</span>
+                  <div className={`equalizer-waves ${isPlaying ? '' : 'paused'}`} style={{ display: 'inline-flex', marginLeft: '8px' }}>
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                  </div>
+                </div>
+                <div className="now-playing-modal-artist">{currentTrack.artist || 'Unknown Artist'}</div>
+                <div className="now-playing-source-pill">
+                  <i className="fas fa-signal"></i> {sourceBadgeLabel}
+                </div>
               </div>
-            </div>
-            <div className="now-playing-modal-artist">{currentTrack.artist || 'Unknown Artist'}</div>
-            <div className="now-playing-source-pill">
-              <i className="fas fa-signal"></i> {sourceBadgeLabel}
+
+              <canvas ref={canvasRef} id="nowPlayingVisualizer" className="now-playing-visualizer" width={340} height={38} />
             </div>
           </div>
-
-          <canvas ref={canvasRef} id="nowPlayingVisualizer" className="now-playing-visualizer" width={280} height={34} />
 
           {showAudioPanel && (
             <div className="audio-eq-panel">
@@ -568,6 +592,29 @@ export default function NowPlayingModal() {
                 <path d="M16.4998 11.5002C16.4998 11.5002 13.1856 16.0002 11.9997 16.0002C10.8139 16.0002 7.49976 11.5002 7.49976 11.5002M11.9997 15.0002V3.00016" />
               </svg>
             </a>
+            {!currentTrack.isLiveRadio && (
+              <button
+                type="button"
+                className={`player-action-btn now-playing-yt-btn ${mediaMode === 'video' ? 'active' : ''}`}
+                onClick={() => handleMediaModeSwitch(mediaMode === 'video' ? 'audio' : 'video')}
+                disabled={loadingVideo}
+                style={{ width: '36px', height: '36px', fontSize: '14px' }}
+                title={mediaMode === 'video' ? 'Switch back to Audio' : 'Play on YouTube'}
+                aria-label="Play song on YouTube"
+              >
+                {loadingVideo ? (
+                  <i className="fas fa-spinner fa-spin"></i>
+                ) : (
+                  <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+                    <path
+                      fill="#FF0033"
+                      d="M23.5 6.2a3.02 3.02 0 0 0-2.12-2.14C19.52 3.5 12 3.5 12 3.5s-7.52 0-9.38.56A3.02 3.02 0 0 0 .5 6.2 31.6 31.6 0 0 0 0 12a31.6 31.6 0 0 0 .5 5.8 3.02 3.02 0 0 0 2.12 2.14c1.86.56 9.38.56 9.38.56s7.52 0 9.38-.56a3.02 3.02 0 0 0 2.12-2.14A31.6 31.6 0 0 0 24 12a31.6 31.6 0 0 0-.5-5.8z"
+                    />
+                    <path fill="#FFFFFF" d="M9.6 15.6V8.4L15.9 12z" />
+                  </svg>
+                )}
+              </button>
+            )}
           </div>
         </div>
       </div>

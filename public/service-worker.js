@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v65-fast-stream-cache';
+const CACHE_NAME = 'melodysphere-v66-wide-nowplaying-card';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
