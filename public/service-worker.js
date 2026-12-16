@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v63-clean-console-final-ready';
+const CACHE_NAME = 'melodysphere-v64-spotify-mediasession-bg';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

@@ -42,8 +42,8 @@ export function PlayerProvider({ children }) {
   const initialLastTrack = useRef(loadSavedLastTrack());
   const [currentTrack, setCurrentTrack] = useState(() => initialLastTrack.current); // { track, artist, image, id }
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [currentTime, setCurrentTime] = useState(() => Number(initialLastTrack.current?.savedTime) || 0);
+  const [duration, setDuration] = useState(() => Number(initialLastTrack.current?.savedDuration) || 0);
   const [volume, setVolume] = useState(100);
   const [isMuted, setIsMuted] = useState(false);
   const [isShuffle, setIsShuffle] = useState(false);
@@ -79,6 +79,10 @@ export function PlayerProvider({ children }) {
   const isMutedRef = useRef(false);
   const accessTokenRef = useRef(accessToken);
   const isPlayingRef = useRef(false);
+  const currentTimeRef = useRef(Number(initialLastTrack.current?.savedTime) || 0);
+  const durationRef = useRef(Number(initialLastTrack.current?.savedDuration) || 0);
+  const pendingResumeSeekRef = useRef(Number(initialLastTrack.current?.savedTime) || 0);
+  const pendingResumeTrackRef = useRef(initialLastTrack.current?.track || '');
   const recentlyPlayedRef = useRef(recentlyPlayed);
 
   // Sync refs to prevent stale closures in event listeners
@@ -125,6 +129,12 @@ export function PlayerProvider({ children }) {
   useEffect(() => {
     isPlayingRef.current = isPlaying;
   }, [isPlaying]);
+  useEffect(() => {
+    currentTimeRef.current = currentTime;
+  }, [currentTime]);
+  useEffect(() => {
+    durationRef.current = duration;
+  }, [duration]);
   useEffect(() => {
     recentlyPlayedRef.current = recentlyPlayed;
   }, [recentlyPlayed]);
@@ -435,8 +445,21 @@ export function PlayerProvider({ children }) {
       }
     };
 
-    const handlePlay = () => setIsPlaying(true);
-    const handlePause = () => setIsPlaying(false);
+    const handlePlay = () => {
+      setIsPlaying(true);
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = 'playing';
+      }
+    };
+    const handlePause = () => {
+      setIsPlaying(false);
+      if ('mediaSession' in navigator && !isChangingSongRef.current) {
+        navigator.mediaSession.playbackState = 'paused';
+      }
+    };
 
     const handleEnded = () => {
       if (isChangingSongRef.current) return;
@@ -563,15 +586,41 @@ export function PlayerProvider({ children }) {
     };
   };
 
+  // Persist last active track + timestamp so reopening after OS close resumes cleanly
+  const persistLastTrackSnapshot = useCallback(() => {
+    const t = currentTrackRef.current;
+    if (!t || !t.track || playbackSourceRef.current === 'radio') return;
+    try {
+      const snapshot = {
+        track: t.track,
+        artist: t.artist || '',
+        album: t.album || '',
+        image: t.image || '',
+        id: t.id || '',
+        savedTime: Math.max(0, Math.floor(currentTimeRef.current || 0)),
+        savedDuration: Math.max(0, Math.floor(durationRef.current || 0)),
+      };
+      localStorage.setItem('melodysphere_last_track', JSON.stringify(snapshot));
+    } catch (e) {}
+  }, []);
+
   // Play a song by track and artist
   const playMusic = useCallback(async (track, artist, image = '', queue = null, index = -1) => {
     if (!track) return;
     const reqId = ++playRequestIdRef.current;
+    const shouldRestoreSeek =
+      pendingResumeSeekRef.current > 2 &&
+      pendingResumeTrackRef.current &&
+      pendingResumeTrackRef.current.toLowerCase() === String(track).toLowerCase();
+    const resumeAt = shouldRestoreSeek ? pendingResumeSeekRef.current : 0;
+    pendingResumeSeekRef.current = 0;
+    pendingResumeTrackRef.current = '';
+
     isChangingSongRef.current = true;
     setIsLoading(true);
     setIsPlayerVisible(true);
-    setCurrentTime(0);
-    setDuration(0);
+    setCurrentTime(resumeAt);
+    if (!resumeAt) setDuration(0);
 
     const targetIdx = index >= 0 ? index : 0;
     const queueId = (queue && queue[targetIdx]?.id) ? queue[targetIdx].id : null;
@@ -632,6 +681,13 @@ export function PlayerProvider({ children }) {
           audioRef.current.currentTime = 0;
           await audioRef.current.play();
           if (playRequestIdRef.current !== reqId) return;
+          if (resumeAt > 2) {
+            const dur = audioRef.current.duration;
+            if (!dur || Number.isNaN(dur) || resumeAt < dur - 2) {
+              audioRef.current.currentTime = resumeAt;
+              setCurrentTime(resumeAt);
+            }
+          }
           setIsPlaying(true);
           setIsLoading(false);
           isChangingSongRef.current = false;
@@ -647,7 +703,7 @@ export function PlayerProvider({ children }) {
         if (directYtId && ytPlayerRef.current?.loadVideoById) {
           setPlaybackSource('youtube');
           try { ytPlayerRef.current.setVolume?.(isMutedRef.current ? 0 : volumeRef.current); } catch (e) {}
-          ytPlayerRef.current.loadVideoById(directYtId);
+          ytPlayerRef.current.loadVideoById(directYtId, resumeAt > 2 ? Math.floor(resumeAt) : 0);
           setIsPlaying(true);
           setIsLoading(false);
           isChangingSongRef.current = false;
@@ -704,6 +760,13 @@ export function PlayerProvider({ children }) {
           audioRef.current.currentTime = 0;
           await audioRef.current.play();
           if (playRequestIdRef.current !== reqId) return;
+          if (resumeAt > 2) {
+            const dur = audioRef.current.duration;
+            if (!dur || Number.isNaN(dur) || resumeAt < dur - 2) {
+              audioRef.current.currentTime = resumeAt;
+              setCurrentTime(resumeAt);
+            }
+          }
           setIsPlaying(true);
           setIsLoading(false);
           isChangingSongRef.current = false;
@@ -729,7 +792,7 @@ export function PlayerProvider({ children }) {
         try {
           ytPlayerRef.current.setVolume?.(isMutedRef.current ? 0 : volumeRef.current);
         } catch (e) {}
-        ytPlayerRef.current.loadVideoById(ytData.videoId);
+        ytPlayerRef.current.loadVideoById(ytData.videoId, resumeAt > 2 ? Math.floor(resumeAt) : 0);
         setIsPlaying(true);
         setCurrentTrack((prev) => ({
           ...prev,
@@ -778,10 +841,11 @@ export function PlayerProvider({ children }) {
       } catch (e) {}
     }
     setIsPlaying(false);
+    persistLastTrackSnapshot();
     if ('mediaSession' in navigator) {
       navigator.mediaSession.playbackState = 'paused';
     }
-  }, []);
+  }, [persistLastTrackSnapshot]);
 
   const resumeMusic = useCallback(() => {
     if (playbackSourceRef.current === 'radio' && radioAudioRef.current && radioAudioRef.current.src) {
@@ -1261,21 +1325,106 @@ export function PlayerProvider({ children }) {
     setSleepTimerState(null);
   }, []);
 
-  // Sync OS MediaSession with latest action callbacks
+  // Sync OS MediaSession with latest action callbacks (Spotify-style lockscreen & notification controls)
   useEffect(() => {
-    if ('mediaSession' in navigator && currentTrack) {
+    if (!('mediaSession' in navigator) || !currentTrack) return;
+    try {
       navigator.mediaSession.metadata = new window.MediaMetadata({
         title: currentTrack.track,
-        artist: currentTrack.artist,
+        artist: currentTrack.artist || 'Unknown Artist',
+        album: currentTrack.album || 'MelodySphere',
         artwork: currentTrack.image ? [{ src: currentTrack.image, sizes: '512x512', type: 'image/jpeg' }] : [],
       });
+    } catch (e) {}
 
-      navigator.mediaSession.setActionHandler('play', () => togglePlay());
-      navigator.mediaSession.setActionHandler('pause', () => togglePlay());
-      navigator.mediaSession.setActionHandler('previoustrack', () => playPrevious());
-      navigator.mediaSession.setActionHandler('nexttrack', () => playNext(false));
+    const safeSetHandler = (action, handler) => {
+      try {
+        navigator.mediaSession.setActionHandler(action, handler);
+      } catch (e) {}
+    };
+
+    safeSetHandler('play', () => resumeMusic());
+    safeSetHandler('pause', () => pauseMusic());
+    safeSetHandler('stop', () => pauseMusic());
+    safeSetHandler('previoustrack', () => playPrevious());
+    safeSetHandler('nexttrack', () => playNext(false));
+    safeSetHandler('seekto', (details) => {
+      if (details && typeof details.seekTime === 'number') {
+        seekToTime(details.seekTime);
+      }
+    });
+    safeSetHandler('seekbackward', (details) => {
+      const offset = details?.seekOffset || 10;
+      seekToTime(Math.max(0, (currentTimeRef.current || 0) - offset));
+    });
+    safeSetHandler('seekforward', (details) => {
+      const offset = details?.seekOffset || 10;
+      const maxDur = durationRef.current > 0 ? durationRef.current : Infinity;
+      seekToTime(Math.min(maxDur, (currentTimeRef.current || 0) + offset));
+    });
+  }, [currentTrack, resumeMusic, pauseMusic, playPrevious, playNext, seekToTime]);
+
+  // Keep OS MediaSession playback state and lock-screen seek bar synced
+  const currentWholeSecond = Math.floor(currentTime || 0);
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+    navigator.mediaSession.playbackState = !currentTrack ? 'none' : isPlaying ? 'playing' : 'paused';
+    if (
+      currentTrack &&
+      playbackSource !== 'radio' &&
+      duration > 0 &&
+      Number.isFinite(duration) &&
+      typeof navigator.mediaSession.setPositionState === 'function'
+    ) {
+      try {
+        navigator.mediaSession.setPositionState({
+          duration,
+          playbackRate: playbackRate > 0 ? playbackRate : 1,
+          position: Math.min(Math.max(0, currentWholeSecond), duration),
+        });
+      } catch (e) {}
     }
-  }, [currentTrack, togglePlay, playPrevious, playNext]);
+  }, [currentTrack, isPlaying, playbackSource, duration, playbackRate, currentWholeSecond]);
+
+  // Background recovery & automatic position checkpointing on screen lock / app switch / pagehide
+  useEffect(() => {
+    const handleVisibilityOrHide = () => {
+      if (document.visibilityState === 'hidden') {
+        persistLastTrackSnapshot();
+        if (isPlayingRef.current && audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+          audioCtxRef.current.resume().catch(() => {});
+        }
+      } else if (document.visibilityState === 'visible') {
+        if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+          audioCtxRef.current.resume().catch(() => {});
+        }
+        if (
+          isPlayingRef.current &&
+          (playbackSourceRef.current === 'jiosaavn' || playbackSourceRef.current === 'offline') &&
+          audioRef.current?.src &&
+          audioRef.current.paused
+        ) {
+          audioRef.current.play().catch(() => {});
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrHide);
+    window.addEventListener('pagehide', persistLastTrackSnapshot);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrHide);
+      window.removeEventListener('pagehide', persistLastTrackSnapshot);
+    };
+  }, [persistLastTrackSnapshot]);
+
+  // Periodic 5s progress checkpoint so force-closing/swiping app restores exact timestamp
+  useEffect(() => {
+    if (!isPlaying || playbackSource === 'radio') return;
+    const id = setInterval(() => {
+      persistLastTrackSnapshot();
+    }, 5000);
+    return () => clearInterval(id);
+  }, [isPlaying, playbackSource, persistLastTrackSnapshot]);
 
   // Global keyboard shortcuts matching player tooltips
   useEffect(() => {
