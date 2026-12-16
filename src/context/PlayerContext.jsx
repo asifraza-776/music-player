@@ -37,7 +37,7 @@ function loadSavedLastTrack() {
 export { EQ_PRESETS };
 
 export function PlayerProvider({ children }) {
-  const { showToast, openModal } = useUI();
+  const { showToast } = useUI();
   const { user, accessToken, authReady } = useAuth();
   const initialLastTrack = useRef(loadSavedLastTrack());
   const [currentTrack, setCurrentTrack] = useState(() => initialLastTrack.current); // { track, artist, image, id }
@@ -669,7 +669,7 @@ export function PlayerProvider({ children }) {
   }, [resolveTrackStream]);
 
   // Play a song by track and artist
-  const playMusic = useCallback(async (track, artist, image = '', queue = null, index = -1, options = {}) => {
+  const playMusic = useCallback(async (track, artist, image = '', queue = null, index = -1) => {
     if (!track) return;
     const reqId = ++playRequestIdRef.current;
     const shouldRestoreSeek =
@@ -683,9 +683,6 @@ export function PlayerProvider({ children }) {
     isChangingSongRef.current = true;
     setIsLoading(true);
     setIsPlayerVisible(true);
-    if (options?.autoOpen !== false) {
-      openModal?.('nowPlaying');
-    }
     setCurrentTime(resumeAt);
     if (!resumeAt) setDuration(0);
 
@@ -884,16 +881,14 @@ export function PlayerProvider({ children }) {
         isChangingSongRef.current = false;
       }
     }
-  }, [showToast, openModal, ensureAudioEqualizer, recordPlayHistory, resolveTrackStream, scheduleNextTrackPrefetch]);
+  }, [showToast, ensureAudioEqualizer, recordPlayHistory, resolveTrackStream, scheduleNextTrackPrefetch]);
 
   const playTrackByIndex = useCallback(
-    (index, options = {}) => {
+    (index) => {
       const queue = playlistQueueRef.current;
       if (index >= 0 && index < queue.length) {
         const item = queue[index];
-        playMusic(item.track, item.artist, item.image || '', queue, index, {
-          autoOpen: options?.autoOpen ?? false,
-        });
+        playMusic(item.track, item.artist, item.image || '', queue, index);
       }
     },
     [playMusic]
@@ -938,7 +933,7 @@ export function PlayerProvider({ children }) {
         playTrackByIndex(idx);
       } else {
         const t = currentTrackRef.current;
-        playMusic(t.track, t.artist, t.image || '', null, -1, { autoOpen: false });
+        playMusic(t.track, t.artist, t.image || '');
       }
     } else if (!isPlaying && playlistQueueRef.current.length > 0) {
       const idx = currentTrackIndexRef.current >= 0 ? currentTrackIndexRef.current : 0;
@@ -1299,7 +1294,6 @@ export function PlayerProvider({ children }) {
     };
 
     setIsPlayerVisible(true);
-    openModal?.('nowPlaying');
     setIsLoading(true);
     setCurrentTime(0);
     setDuration(0);
@@ -1325,7 +1319,7 @@ export function PlayerProvider({ children }) {
       setIsLoading(false);
       showToast?.('Radio stream unavailable', 'Try another live station', 'warning');
     }
-  }, [computeAmbientGlow, showToast, openModal]);
+  }, [computeAmbientGlow, showToast]);
 
   const toggleMute = useCallback(() => {
     if (isMuted) {

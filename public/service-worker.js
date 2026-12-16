@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v67-youtube-direct-link';
+const CACHE_NAME = 'melodysphere-v68-no-auto-open-card';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
