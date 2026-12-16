@@ -105,6 +105,44 @@ const SAAVN_HEADERS = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 };
 
+// Bounded in-memory caches for instant track playback resolution
+const saavnMetaCache = new Map();      // songId -> { song, expiresAt }
+const saavnResolvedCache = new Map();  // key -> { payload, expiresAt }
+const ytResolveCache = new Map();      // lowerQuery -> { videoId, expiresAt }
+
+function setBoundedCache(map, key, value, maxSize = 1200) {
+  if (!key) return;
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  if (map.size > maxSize) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey !== undefined) map.delete(oldestKey);
+  }
+}
+
+function cacheSaavnRawSongs(songs) {
+  if (!Array.isArray(songs) || songs.length === 0) return;
+  const expiresAt = Date.now() + 30 * 60 * 1000;
+  for (const s of songs) {
+    if (!s || !s.id) continue;
+    const encUrl = s.encrypted_media_url || s.more_info?.encrypted_media_url;
+    if (encUrl) {
+      setBoundedCache(saavnMetaCache, String(s.id), { song: s, expiresAt }, 1500);
+    }
+  }
+}
+
+function getCachedSaavnRawSong(id) {
+  if (!id) return null;
+  const entry = saavnMetaCache.get(String(id));
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    saavnMetaCache.delete(String(id));
+    return null;
+  }
+  return entry.song;
+}
+
 // Helper to clean HTML entities in titles, artists, and albums
 function decodeHtml(str) {
   if (!str) return "";
@@ -330,7 +368,9 @@ app.get("/api/search", async (req, res) => {
 
               bioText = wikiBio || parseSaavnBio(detailData.bio);
 
-              topTracks = (detailData.topSongs || []).slice(0, 15).map((s) => {
+              const rawTopSongs = Array.isArray(detailData.topSongs) ? detailData.topSongs : [];
+              cacheSaavnRawSongs(rawTopSongs);
+              topTracks = rawTopSongs.slice(0, 15).map((s) => {
                 const primaryArtists = s.more_info?.artistMap?.primary_artists
                   ?.map((a) => decodeHtml(a.name))
                   .filter(Boolean)
@@ -697,7 +737,9 @@ async function fetchSaavnRawTracks(q, limit = 30) {
     const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=${limit}&q=${encodeURIComponent(q)}`;
     const response = await fetchWithTimeout(searchUrl, { headers: SAAVN_HEADERS }, 5000);
     const data = await response.json();
-    return Array.isArray(data.results) ? data.results : [];
+    const results = Array.isArray(data.results) ? data.results : [];
+    cacheSaavnRawSongs(results);
+    return results;
   } catch (e) {
     return [];
   }
@@ -756,7 +798,7 @@ async function searchYouTubeTracks(rawQuery, limit = 8) {
     const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(rawQuery + ' song')}`;
     const response = await fetchWithTimeout(searchUrl, {
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }
-    }, 5000);
+    }, 3500);
     const html = await response.text();
     const regex = /"videoRenderer":\{"videoId":"([a-zA-Z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]+)"/g;
     const seen = new Set();
@@ -1271,6 +1313,7 @@ app.get("/api/charts/songs", async (req, res) => {
         const r = await fetchWithTimeout(url, { headers: SAAVN_HEADERS }, 5000);
         const d = await r.json();
         const raw = d.songs || d.list || [];
+        cacheSaavnRawSongs(raw);
         return raw.slice(0, limit).map((s, idx) => ({
           id: s.id || '',
           rank: idx + 1,
@@ -1397,12 +1440,26 @@ app.get("/api/radio/stations", async (req, res) => {
 });
 
 // YouTube Search Proxy (prefers official audio/OST tracks over episodes/trailers)
+async function resolveFastYouTubeVideoId(query) {
+  const cleanQ = (query || "").trim().toLowerCase();
+  if (!cleanQ) return null;
+  const cached = ytResolveCache.get(cleanQ);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.videoId;
+  }
+  const tracks = await searchYouTubeTracks(query, 2);
+  const videoId = tracks[0]?.id ? tracks[0].id.replace(/^yt_/, '') : null;
+  if (videoId) {
+    setBoundedCache(ytResolveCache, cleanQ, { videoId, expiresAt: Date.now() + 30 * 60 * 1000 }, 500);
+  }
+  return videoId;
+}
+
 app.get("/api/yt/search", async (req, res) => {
   try {
     const query = (req.query.q || "").trim();
     if (!query) return res.status(400).json({ error: "Missing query" });
-    const tracks = await searchYouTubeTracks(query, 3);
-    const videoId = tracks[0]?.id ? tracks[0].id.replace(/^yt_/, '') : null;
+    const videoId = await resolveFastYouTubeVideoId(query);
     if (videoId) {
       res.json({ success: true, videoId, url: `https://www.youtube.com/watch?v=${videoId}` });
     } else {
@@ -1422,26 +1479,42 @@ app.get("/api/saavn/search", async (req, res) => {
     const requestedArtist = (req.query.artist || "").trim();
     if (!rawQuery && !requestedId) return res.status(400).json({ error: "Missing query or id" });
 
-    console.log(`🎶 JioSaavn resolving stream: ${rawQuery}${requestedId ? ` [id=${requestedId}]` : ''}`);
+    const now = Date.now();
+    const normKey = `${requestedTitle || rawQuery}::${requestedArtist}`.toLowerCase().trim();
+    const idCacheKey = requestedId && !requestedId.startsWith('yt_') ? `id:${requestedId}` : '';
+
+    // 0. Instant in-memory stream URL cache hit (0ms)
+    for (const k of [idCacheKey, `q:${normKey}`]) {
+      if (!k) continue;
+      const hit = saavnResolvedCache.get(k);
+      if (hit && hit.expiresAt > now) {
+        return res.json(hit.payload);
+      }
+    }
 
     let song = null;
 
-    // 1. Exact track lookup by JioSaavn song ID when available (guarantees exact song, never swaps to cover/DJ)
+    // 1. Check pre-cached raw song metadata from Explore / Charts / Search / Playlists (skips JioSaavn search completely)
     if (requestedId && !/^\d{7,}$/.test(requestedId) && !requestedId.startsWith('yt_')) {
+      song = getCachedSaavnRawSong(requestedId);
+    }
+
+    // 2. Exact track lookup by JioSaavn song ID when not yet in meta cache
+    if (!song && requestedId && !/^\d{7,}$/.test(requestedId) && !requestedId.startsWith('yt_')) {
       try {
         const detailUrl = `https://www.jiosaavn.com/api.php?__call=song.getDetails&_format=json&_marker=0&cc=in&pids=${encodeURIComponent(requestedId)}`;
-        const detailRes = await fetchWithTimeout(detailUrl, { headers: SAAVN_HEADERS }, 4500);
+        const detailRes = await fetchWithTimeout(detailUrl, { headers: SAAVN_HEADERS }, 2800);
         const detailData = await detailRes.json();
         const candidate = detailData?.[requestedId] || detailData?.songs?.[0];
         if (candidate && (candidate.encrypted_media_url || candidate.more_info?.encrypted_media_url)) {
+          cacheSaavnRawSongs([candidate]);
           song = candidate;
         }
       } catch (e) {}
     }
 
-    // 2. Smart multi-query search + strict title & artist gate so copycats/partial hits don't hijack real OSTs
+    // 3. Fast parallel single-wave search + strict title & artist gate (eliminates multi-wave waterfall lag)
     if (!song && rawQuery && !requestedId.startsWith('yt_')) {
-      const ranked = await searchSaavnSmart(rawQuery, '', 20);
       const rawArtistWords = fuzzyTrackKey(requestedArtist)
         .split(' ')
         .filter((w) => w.length >= 2 && !['feat', 'featuring', 'with', 'and', 'unknown', 'various', 'artist', 'youtube', 'audio'].includes(w));
@@ -1451,61 +1524,88 @@ app.get("/api/saavn/search", async (req, res) => {
       const reqTitleNorm = normTrackTitle(requestedTitle);
       const reqTitleWords = fuzzyTrackKey(requestedTitle).split(' ').filter((w) => w.length >= 3);
 
-      const relevant = ranked.filter((s) => {
-        const sTitle = decodeHtml(s.song || s.title || '');
-        const singers = decodeHtml(s.singers || s.primary_artists || s.music || '');
-        const album = decodeHtml(s.album || '');
-        const titleOk = isTrackRelevant(sTitle, album, singers, requestedTitle || rawQuery);
-        if (!titleOk) return false;
+      const pickRelevantSong = (items) => {
+        const ranked = rankSaavnTracks(items, rawQuery);
+        const relevant = ranked.filter((s) => {
+          const sTitle = decodeHtml(s.song || s.title || '');
+          const singers = decodeHtml(s.singers || s.primary_artists || s.music || '');
+          const album = decodeHtml(s.album || '');
+          const titleOk = isTrackRelevant(sTitle, album, singers, requestedTitle || rawQuery);
+          if (!titleOk) return false;
 
-        if (reqTitleWords.length >= 2) {
-          const candTitleKey = fuzzyTrackKey(`${sTitle} ${album}`);
-          const matchedTitleWords = reqTitleWords.filter((tw) => candTitleKey.includes(tw)).length;
-          if (matchedTitleWords < 2 && !candTitleKey.includes(fuzzyTrackKey(reqTitleNorm))) return false;
-        }
+          if (reqTitleWords.length >= 2) {
+            const candTitleKey = fuzzyTrackKey(`${sTitle} ${album}`);
+            const matchedTitleWords = reqTitleWords.filter((tw) => candTitleKey.includes(tw)).length;
+            if (matchedTitleWords < 2 && !candTitleKey.includes(fuzzyTrackKey(reqTitleNorm))) return false;
+          }
 
-        if (artistWords.length > 0) {
-          const saavnArtistKey = fuzzyTrackKey(singers);
-          const artistMatched = artistWords.some((aw) => saavnArtistKey.includes(aw));
-          if (!artistMatched) return false;
+          if (artistWords.length > 0) {
+            const saavnArtistKey = fuzzyTrackKey(singers);
+            const artistMatched = artistWords.some((aw) => saavnArtistKey.includes(aw));
+            if (!artistMatched) return false;
+          }
+          return true;
+        });
+        const playable = relevant.filter(s => !!(s.encrypted_media_url || (s.more_info && s.more_info.encrypted_media_url)));
+        return playable[0] || relevant[0] || null;
+      };
+
+      const cleanTitle = (requestedTitle || rawQuery)
+        .replace(/\(.*?\)/g, '')
+        .replace(/\[.*?\]/g, '')
+        .replace(/['"]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const firstArtist = requestedArtist.split(',')[0].split('&')[0].trim();
+      const cleanQuery = `${cleanTitle} ${firstArtist}`.trim();
+      const waveQueries = [rawQuery];
+      if (cleanQuery && cleanQuery.toLowerCase() !== rawQuery.toLowerCase()) {
+        waveQueries.push(cleanQuery);
+      }
+
+      const waveBatches = await Promise.all(waveQueries.map((q) => fetchSaavnRawTracks(q, 10)));
+      const mergedMap = new Map();
+      for (const batch of waveBatches) {
+        for (const s of batch) {
+          if (s?.id && !mergedMap.has(s.id)) mergedMap.set(s.id, s);
         }
-        return true;
-      });
-      const playable = relevant.filter(s => !!(s.encrypted_media_url || (s.more_info && s.more_info.encrypted_media_url)));
-      if (playable.length > 0) {
-        song = playable[0];
-      } else if (relevant.length > 0) {
-        song = relevant[0];
+      }
+      song = pickRelevantSong(Array.from(mergedMap.values()));
+
+      // Secondary title-only rescue only when wave 1 found zero playable hits
+      if (!song && cleanTitle && cleanTitle.toLowerCase() !== cleanQuery.toLowerCase()) {
+        const rescue = await fetchSaavnRawTracks(cleanTitle, 10);
+        song = pickRelevantSong(rescue);
       }
     }
 
-    if (!song) {
-      return res.json({ success: false, fallback: "youtube", error: "Song not found on JioSaavn" });
-    }
+    const encUrl = song ? (song.encrypted_media_url || song.more_info?.encrypted_media_url) : null;
 
-    const encUrl = song.encrypted_media_url || (song.more_info && song.more_info.encrypted_media_url);
-
-    if (!encUrl) {
-      return res.json({ success: false, fallback: "youtube", error: "Audio stream not found" });
+    if (!song || !encUrl) {
+      // Resolve YouTube fallback inline so browser doesn't need a second HTTP round-trip
+      const ytId = rawQuery ? await resolveFastYouTubeVideoId(rawQuery) : null;
+      return res.json({
+        success: false,
+        fallback: "youtube",
+        youtubeId: ytId || null,
+        error: song ? "Audio stream not found" : "Song not found on JioSaavn"
+      });
     }
 
     // Generate Auth Token for direct 320kbps CDN URL
     const tokenUrl = `https://www.jiosaavn.com/api.php?__call=song.generateAuthToken&url=${encodeURIComponent(encUrl)}&bitrate=320&api_version=4&_format=json&ctx=web6dot0&_marker=0`;
-    const tokenRes = await fetchWithTimeout(tokenUrl, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-      }
-    }, 5000);
+    const tokenRes = await fetchWithTimeout(tokenUrl, { headers: SAAVN_HEADERS }, 3500);
     const tokenData = await tokenRes.json();
 
     if (!tokenData.auth_url) {
-      return res.json({ success: false, fallback: "youtube", error: "Failed to generate stream URL" });
+      const ytId = rawQuery ? await resolveFastYouTubeVideoId(rawQuery) : null;
+      return res.json({ success: false, fallback: "youtube", youtubeId: ytId || null, error: "Failed to generate stream URL" });
     }
 
     // High resolution album/track artwork
     let hdImage = song.image ? song.image.replace("150x150", "500x500").replace("50x50", "500x500") : null;
 
-    res.json({
+    const payload = {
       success: true,
       id: song.id,
       has_lyrics: song.has_lyrics === 'true',
@@ -1514,7 +1614,14 @@ app.get("/api/saavn/search", async (req, res) => {
       image: hdImage,
       duration: song.duration,
       streamUrl: `/api/saavn/stream?url=${encodeURIComponent(tokenData.auth_url)}`
-    });
+    };
+
+    const cacheExp = Date.now() + 12 * 60 * 1000;
+    if (song.id) setBoundedCache(saavnResolvedCache, `id:${song.id}`, { payload, expiresAt: cacheExp }, 1000);
+    if (idCacheKey) setBoundedCache(saavnResolvedCache, idCacheKey, { payload, expiresAt: cacheExp }, 1000);
+    if (normKey) setBoundedCache(saavnResolvedCache, `q:${normKey}`, { payload, expiresAt: cacheExp }, 1000);
+
+    res.json(payload);
   } catch (err) {
     console.error("JioSaavn Search Error:", err.message);
     res.status(500).json({ success: false, error: err.message });
@@ -1742,6 +1849,7 @@ app.get("/api/saavn/radio", async (req, res) => {
       } catch (e) {}
     }
 
+    cacheSaavnRawSongs(candidates);
     const seen = new Set();
     const seedLower = track.replace(/\(.*?\)/g, "").trim().toLowerCase();
     const tracks = [];
@@ -1833,6 +1941,7 @@ app.get("/api/saavn/stream", async (req, res) => {
         res.setHeader(key, value);
       }
     }
+    res.setHeader("Cache-Control", "private, max-age=600");
 
     const { Readable } = require("stream");
     const nodeStream = Readable.fromWeb(audioRes.body);
@@ -2890,6 +2999,7 @@ app.get("/api/saavn/album", async (req, res) => {
       }
     }
 
+    cacheSaavnRawSongs(rawSongs);
     const songs = rawSongs.map(s => ({
       id: s.id,
       title: decodeHtml(s.title || s.song),
@@ -2992,6 +3102,7 @@ app.get("/api/saavn/playlist", async (req, res) => {
       } catch (tErr) {}
     }
 
+    cacheSaavnRawSongs(rawSongs);
     const songs = rawSongs.map(s => ({
       id: s.id,
       title: decodeHtml(s.title || s.song),
@@ -3104,6 +3215,7 @@ async function getExploreSongs(forceRefresh = false) {
       }, 4500);
       const data = await res.json();
       const rawSongs = data.songs || data.list || [];
+      cacheSaavnRawSongs(rawSongs);
       return rawSongs.map(s => ({
         id: s.id,
         title: decodeHtml(s.title || s.song || ""),
@@ -3369,6 +3481,9 @@ if (!process.env.VERCEL) {
   const PORT = process.env.PORT || 3001;
   app.listen(PORT, () => {
     console.log(`\n🚀 MelodySphere Backend Running at http://localhost:${PORT}`);
+    setTimeout(() => {
+      getExploreSongs().catch(() => {});
+    }, 800);
   });
 }
 

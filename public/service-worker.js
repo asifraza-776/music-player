@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v64-spotify-mediasession-bg';
+const CACHE_NAME = 'melodysphere-v65-fast-stream-cache';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

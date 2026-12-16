@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef, useCallb
 import { useUI } from './UIContext';
 import { useAuth } from './AuthContext';
 import { userApiFetch } from './LibraryContext';
-import { getOfflineBlobUrl } from '../utils/offlineCache';
+import { getOfflineBlobUrl, isTrackOffline } from '../utils/offlineCache';
 
 const PlayerContext = createContext();
 
@@ -83,6 +83,9 @@ export function PlayerProvider({ children }) {
   const durationRef = useRef(Number(initialLastTrack.current?.savedDuration) || 0);
   const pendingResumeSeekRef = useRef(Number(initialLastTrack.current?.savedTime) || 0);
   const pendingResumeTrackRef = useRef(initialLastTrack.current?.track || '');
+  const resolvedTrackCacheRef = useRef(new Map());
+  const inFlightResolveRef = useRef(new Map());
+  const prefetchTimerRef = useRef(null);
   const recentlyPlayedRef = useRef(recentlyPlayed);
 
   // Sync refs to prevent stale closures in event listeners
@@ -434,6 +437,7 @@ export function PlayerProvider({ children }) {
   // Initialize HTML5 Audio & YouTube IFrame
   useEffect(() => {
     const audio = new Audio();
+    audio.preload = 'auto';
     audioRef.current = audio;
 
     const handleTimeUpdate = () => {
@@ -604,6 +608,66 @@ export function PlayerProvider({ children }) {
     } catch (e) {}
   }, []);
 
+  // Cached + deduplicated stream lookup so repeat plays and prefetched next tracks start in 0ms
+  const resolveTrackStream = useCallback(async (trackName, artistName = '', trackId = '') => {
+    const cleanArtist = artistName && !/unknown artist/i.test(artistName) ? artistName : '';
+    const cacheKey = trackId && !String(trackId).startsWith('yt_')
+      ? `id:${trackId}`
+      : `q:${String(trackName || '').toLowerCase().trim()}::${cleanArtist.toLowerCase().trim()}`;
+
+    const cached = resolvedTrackCacheRef.current.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+    if (inFlightResolveRef.current.has(cacheKey)) {
+      return inFlightResolveRef.current.get(cacheKey);
+    }
+
+    const saavnQuery = `${trackName} ${cleanArtist}`.trim();
+    const saavnParams = new URLSearchParams({ q: saavnQuery, title: trackName });
+    if (trackId) saavnParams.set('id', trackId);
+    if (cleanArtist) saavnParams.set('artist', cleanArtist);
+
+    const reqPromise = fetch(`/api/saavn/search?${saavnParams.toString()}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data && (data.success || data.youtubeId)) {
+          const entry = { data, expiresAt: Date.now() + 12 * 60 * 1000 };
+          resolvedTrackCacheRef.current.set(cacheKey, entry);
+          if (data.id) {
+            resolvedTrackCacheRef.current.set(`id:${data.id}`, entry);
+          }
+          if (resolvedTrackCacheRef.current.size > 200) {
+            const firstKey = resolvedTrackCacheRef.current.keys().next().value;
+            if (firstKey !== undefined) resolvedTrackCacheRef.current.delete(firstKey);
+          }
+        }
+        return data;
+      })
+      .finally(() => {
+        inFlightResolveRef.current.delete(cacheKey);
+      });
+
+    inFlightResolveRef.current.set(cacheKey, reqPromise);
+    return reqPromise;
+  }, []);
+
+  const scheduleNextTrackPrefetch = useCallback((queue, index) => {
+    if (prefetchTimerRef.current) {
+      clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+    }
+    if (!Array.isArray(queue) || queue.length <= 1) return;
+    const nextIdx = (index + 1) % queue.length;
+    if (nextIdx === index) return;
+    const nextItem = queue[nextIdx];
+    if (!nextItem || !nextItem.track || (nextItem.id && String(nextItem.id).startsWith('yt_'))) return;
+
+    prefetchTimerRef.current = setTimeout(() => {
+      resolveTrackStream(nextItem.track, nextItem.artist || '', nextItem.id || '').catch(() => {});
+    }, 900);
+  }, [resolveTrackStream]);
+
   // Play a song by track and artist
   const playMusic = useCallback(async (track, artist, image = '', queue = null, index = -1) => {
     if (!track) return;
@@ -664,8 +728,10 @@ export function PlayerProvider({ children }) {
     }
 
     try {
-      // 0. True Offline Cache playback (instant & works completely offline)
-      const offlineUrl = await getOfflineBlobUrl(track, artist);
+      // 0. True Offline Cache playback (0ms skip when not stored offline)
+      const offlineUrl = isTrackOffline(track, artist)
+        ? await getOfflineBlobUrl(track, artist)
+        : null;
       if (playRequestIdRef.current !== reqId) {
         if (offlineUrl) try { URL.revokeObjectURL(offlineUrl); } catch (e) {}
         return;
@@ -691,6 +757,7 @@ export function PlayerProvider({ children }) {
           setIsPlaying(true);
           setIsLoading(false);
           isChangingSongRef.current = false;
+          scheduleNextTrackPrefetch(queue || playlistQueueRef.current, targetIdx);
           return;
         } catch (offErr) {
           console.warn('Offline cached play fallback to network:', offErr.message);
@@ -712,15 +779,8 @@ export function PlayerProvider({ children }) {
         }
       }
 
-      // 1. Try JioSaavn direct high quality stream (pass exact track ID, title & artist if available)
-      const cleanArtistForQuery = artist && !/unknown artist/i.test(artist) ? artist : '';
-      const saavnQuery = `${track} ${cleanArtistForQuery}`.trim();
-      const saavnParams = new URLSearchParams({ q: saavnQuery, title: track });
-      if (queueId) saavnParams.set('id', queueId);
-      if (cleanArtistForQuery) saavnParams.set('artist', cleanArtistForQuery);
-      const searchRes = await fetch(`/api/saavn/search?${saavnParams.toString()}`);
-      if (playRequestIdRef.current !== reqId) return;
-      const searchData = await searchRes.json();
+      // 1. Try JioSaavn direct high quality stream (uses fast cache & deduplicated resolve)
+      const searchData = await resolveTrackStream(track, artist, queueId);
       if (playRequestIdRef.current !== reqId) return;
 
       let streamUrl = null;
@@ -770,6 +830,7 @@ export function PlayerProvider({ children }) {
           setIsPlaying(true);
           setIsLoading(false);
           isChangingSongRef.current = false;
+          scheduleNextTrackPrefetch(queue || playlistQueueRef.current, targetIdx);
           return;
         } catch (audioErr) {
           console.warn('JioSaavn HTML5 audio play failed, trying YouTube fallback:', audioErr.message);
@@ -781,18 +842,22 @@ export function PlayerProvider({ children }) {
         }
       }
 
-      // 2. Fallback to YouTube
+      // 2. Fallback to YouTube (reuse inline youtubeId from /api/saavn/search when already resolved)
       if (playRequestIdRef.current !== reqId) return;
-      const ytRes = await fetch(`/api/yt/search?q=${encodeURIComponent(track + ' ' + artist)}`);
-      if (playRequestIdRef.current !== reqId) return;
-      const ytData = await ytRes.json();
+      let ytVideoId = searchData?.youtubeId || null;
+      if (!ytVideoId) {
+        const ytRes = await fetch(`/api/yt/search?q=${encodeURIComponent(track + ' ' + artist)}`);
+        if (playRequestIdRef.current !== reqId) return;
+        const ytData = await ytRes.json();
+        ytVideoId = ytData.videoId || null;
+      }
 
-      if (ytData.videoId && ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
+      if (ytVideoId && ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
         setPlaybackSource('youtube');
         try {
           ytPlayerRef.current.setVolume?.(isMutedRef.current ? 0 : volumeRef.current);
         } catch (e) {}
-        ytPlayerRef.current.loadVideoById(ytData.videoId, resumeAt > 2 ? Math.floor(resumeAt) : 0);
+        ytPlayerRef.current.loadVideoById(ytVideoId, resumeAt > 2 ? Math.floor(resumeAt) : 0);
         setIsPlaying(true);
         setCurrentTrack((prev) => ({
           ...prev,
@@ -801,8 +866,9 @@ export function PlayerProvider({ children }) {
           artist,
           image: finalImg,
           streamUrl: null,
-          youtubeId: ytData.videoId,
+          youtubeId: ytVideoId,
         }));
+        scheduleNextTrackPrefetch(queue || playlistQueueRef.current, targetIdx);
       } else {
         console.warn('Could not play track from either JioSaavn or YouTube');
         showToast('Playback unavailable', `Could not stream "${track}"`, 'error');
@@ -815,7 +881,7 @@ export function PlayerProvider({ children }) {
         isChangingSongRef.current = false;
       }
     }
-  }, [showToast, ensureAudioEqualizer, recordPlayHistory]);
+  }, [showToast, ensureAudioEqualizer, recordPlayHistory, resolveTrackStream, scheduleNextTrackPrefetch]);
 
   const playTrackByIndex = useCallback(
     (index) => {

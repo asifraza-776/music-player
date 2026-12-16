@@ -24,7 +24,14 @@ export function listOfflineTracks() {
 export function isTrackOffline(track, artist = '') {
   const key = makeOfflineKey(track, artist);
   if (!key || key === '__') return false;
-  return listOfflineTracks().some((item) => item.key === key);
+  const tLow = (track || '').toString().toLowerCase().trim();
+  return listOfflineTracks().some(
+    (item) =>
+      item.key === key ||
+      (tLow &&
+        ((item.track || '').toLowerCase().trim() === tLow ||
+          (item.sourceTitle || '').toLowerCase().trim() === tLow))
+  );
 }
 
 function notifyOfflineUpdated() {
