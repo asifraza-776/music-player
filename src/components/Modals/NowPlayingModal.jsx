@@ -46,24 +46,13 @@ export default function NowPlayingModal() {
   const [showAudioPanel, setShowAudioPanel] = useState(false);
   const [savingOffline, setSavingOffline] = useState(false);
   const [offlineSaved, setOfflineSaved] = useState(false);
-  const [mediaMode, setMediaMode] = useState('audio'); // 'audio' | 'video'
-  const [resolvedYtId, setResolvedYtId] = useState(null);
-  const [loadingVideo, setLoadingVideo] = useState(false);
   const draggingRef = useRef(false);
   const canvasRef = useRef(null);
   const artTouchRef = useRef(null);
 
   useEffect(() => {
     setImgError(false);
-    setMediaMode('audio');
-    setResolvedYtId(null);
   }, [currentTrack?.image, currentTrack?.track]);
-
-  useEffect(() => {
-    if (activeModal !== 'nowPlaying') {
-      setMediaMode('audio');
-    }
-  }, [activeModal]);
 
   useEffect(() => {
     const syncOfflineFlag = () => {
@@ -184,46 +173,18 @@ export default function NowPlayingModal() {
 
   const activeVideoId =
     currentTrack.youtubeId ||
-    (typeof currentTrack.id === 'string' && currentTrack.id.startsWith('yt_') ? currentTrack.id.slice(3) : null) ||
-    resolvedYtId;
+    (typeof currentTrack.id === 'string' && currentTrack.id.startsWith('yt_') ? currentTrack.id.slice(3) : null);
 
-  const handleMediaModeSwitch = async (nextMode) => {
-    if (nextMode === mediaMode) return;
-    if (nextMode === 'audio') {
-      setMediaMode('audio');
-      resumeMusic?.();
-      return;
-    }
-    if (currentTrack?.isLiveRadio) return;
-
-    let vid = activeVideoId;
-    if (!vid) {
-      setLoadingVideo(true);
-      try {
-        const res = await fetch(`/api/yt/search?q=${encodeURIComponent(`${currentTrack.track} ${currentTrack.artist || ''}`)}`);
-        const data = await res.json();
-        if (data.success && data.videoId) {
-          vid = data.videoId;
-          setResolvedYtId(vid);
-        }
-      } catch (e) {}
-      setLoadingVideo(false);
-    }
-
-    if (!vid) {
-      showToast?.('Video unavailable', 'No music video match found for this track', 'warning');
-      return;
-    }
-    pauseMusic?.();
-    setMediaMode('video');
-  };
+  const youtubeRedirectUrl = activeVideoId
+    ? `https://www.youtube.com/watch?v=${activeVideoId}`
+    : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${currentTrack.track} ${currentTrack.artist || ''}`.trim())}`;
 
   const sourceBadgeLabel =
     playbackSource === 'offline'
       ? 'MelodySphere Offline HD'
       : playbackSource === 'radio' || currentTrack.isLiveRadio
       ? 'MelodySphere Live FM'
-      : playbackSource === 'youtube' || mediaMode === 'video'
+      : playbackSource === 'youtube'
       ? 'MelodySphere YouTube HD'
       : 'MelodySphere HD 320kbps';
 
@@ -281,77 +242,45 @@ export default function NowPlayingModal() {
         <div className="modal-body now-playing-modal-body">
           <div className="now-playing-hero-grid">
             <div className="now-playing-hero-media">
-              {mediaMode === 'video' && activeVideoId ? (
-                <div className="now-playing-video-wrap">
-                  <iframe
-                    src={`https://www.youtube-nocookie.com/embed/${activeVideoId}?autoplay=1&start=${Math.max(0, Math.floor(currentTime || 0))}&rel=0`}
-                    title={currentTrack.track}
-                    allow="autoplay; encrypted-media; picture-in-picture"
-                    allowFullScreen
+              <div
+                className="now-playing-art-wrap"
+                onTouchStart={(e) => {
+                  if (e.touches.length === 1) {
+                    artTouchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                  }
+                }}
+                onTouchEnd={(e) => {
+                  if (!artTouchRef.current || !e.changedTouches.length) return;
+                  const dx = e.changedTouches[0].clientX - artTouchRef.current.x;
+                  const dy = e.changedTouches[0].clientY - artTouchRef.current.y;
+                  artTouchRef.current = null;
+                  if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                    if (dx < 0) playNext(false);
+                    else playPrevious();
+                  }
+                }}
+                style={{
+                  boxShadow: ambientGlow
+                    ? `0 18px 45px rgba(0, 0, 0, 0.7), 0 0 36px ${ambientGlow}`
+                    : '0 18px 45px rgba(0, 0, 0, 0.7)',
+                }}
+              >
+                {currentTrack.image && !imgError ? (
+                  <img
+                    src={currentTrack.image}
+                    alt={currentTrack.track}
+                    className="now-playing-art-img"
+                    onError={() => setImgError(true)}
                   />
-                </div>
-              ) : (
-                <div
-                  className="now-playing-art-wrap"
-                  onTouchStart={(e) => {
-                    if (e.touches.length === 1) {
-                      artTouchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-                    }
-                  }}
-                  onTouchEnd={(e) => {
-                    if (!artTouchRef.current || !e.changedTouches.length) return;
-                    const dx = e.changedTouches[0].clientX - artTouchRef.current.x;
-                    const dy = e.changedTouches[0].clientY - artTouchRef.current.y;
-                    artTouchRef.current = null;
-                    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-                      if (dx < 0) playNext(false);
-                      else playPrevious();
-                    }
-                  }}
-                  style={{
-                    boxShadow: ambientGlow
-                      ? `0 18px 45px rgba(0, 0, 0, 0.7), 0 0 36px ${ambientGlow}`
-                      : '0 18px 45px rgba(0, 0, 0, 0.7)',
-                  }}
-                >
-                  {currentTrack.image && !imgError ? (
-                    <img
-                      src={currentTrack.image}
-                      alt={currentTrack.track}
-                      className="now-playing-art-img"
-                      onError={() => setImgError(true)}
-                    />
-                  ) : (
-                    <div className="now-playing-art-fallback">
-                      <i className="fas fa-music"></i>
-                    </div>
-                  )}
-                </div>
-              )}
+                ) : (
+                  <div className="now-playing-art-fallback">
+                    <i className="fas fa-music"></i>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="now-playing-hero-info">
-              {!currentTrack.isLiveRadio && (
-                <div className="now-playing-mode-toggle">
-                  <button
-                    type="button"
-                    className={`mode-pill-btn ${mediaMode === 'audio' ? 'active' : ''}`}
-                    onClick={() => handleMediaModeSwitch('audio')}
-                  >
-                    <i className="fas fa-headphones"></i> Audio
-                  </button>
-                  <button
-                    type="button"
-                    className={`mode-pill-btn ${mediaMode === 'video' ? 'active' : ''}`}
-                    onClick={() => handleMediaModeSwitch('video')}
-                    disabled={loadingVideo}
-                  >
-                    <i className={`fas ${loadingVideo ? 'fa-spinner fa-spin' : 'fa-video'}`}></i>{' '}
-                    {loadingVideo ? 'Loading...' : 'Watch Video'}
-                  </button>
-                </div>
-              )}
-
               <div className="now-playing-modal-meta">
                 <div className="now-playing-modal-title">
                   <span>{currentTrack.track}</span>
@@ -593,27 +522,26 @@ export default function NowPlayingModal() {
               </svg>
             </a>
             {!currentTrack.isLiveRadio && (
-              <button
-                type="button"
-                className={`player-action-btn now-playing-yt-btn ${mediaMode === 'video' ? 'active' : ''}`}
-                onClick={() => handleMediaModeSwitch(mediaMode === 'video' ? 'audio' : 'video')}
-                disabled={loadingVideo}
+              <a
+                href={youtubeRedirectUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="player-action-btn now-playing-yt-btn"
+                onClick={() => {
+                  if (isPlaying) pauseMusic?.();
+                }}
                 style={{ width: '36px', height: '36px', fontSize: '14px' }}
-                title={mediaMode === 'video' ? 'Switch back to Audio' : 'Play on YouTube'}
-                aria-label="Play song on YouTube"
+                title="Watch on YouTube"
+                aria-label="Watch song on YouTube"
               >
-                {loadingVideo ? (
-                  <i className="fas fa-spinner fa-spin"></i>
-                ) : (
-                  <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
-                    <path
-                      fill="#FF0033"
-                      d="M23.5 6.2a3.02 3.02 0 0 0-2.12-2.14C19.52 3.5 12 3.5 12 3.5s-7.52 0-9.38.56A3.02 3.02 0 0 0 .5 6.2 31.6 31.6 0 0 0 0 12a31.6 31.6 0 0 0 .5 5.8 3.02 3.02 0 0 0 2.12 2.14c1.86.56 9.38.56 9.38.56s7.52 0 9.38-.56a3.02 3.02 0 0 0 2.12-2.14A31.6 31.6 0 0 0 24 12a31.6 31.6 0 0 0-.5-5.8z"
-                    />
-                    <path fill="#FFFFFF" d="M9.6 15.6V8.4L15.9 12z" />
-                  </svg>
-                )}
-              </button>
+                <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+                  <path
+                    fill="#FF0033"
+                    d="M23.5 6.2a3.02 3.02 0 0 0-2.12-2.14C19.52 3.5 12 3.5 12 3.5s-7.52 0-9.38.56A3.02 3.02 0 0 0 .5 6.2 31.6 31.6 0 0 0 0 12a31.6 31.6 0 0 0 .5 5.8 3.02 3.02 0 0 0 2.12 2.14c1.86.56 9.38.56 9.38.56s7.52 0 9.38-.56a3.02 3.02 0 0 0 2.12-2.14A31.6 31.6 0 0 0 24 12a31.6 31.6 0 0 0-.5-5.8z"
+                  />
+                  <path fill="#FFFFFF" d="M9.6 15.6V8.4L15.9 12z" />
+                </svg>
+              </a>
             )}
           </div>
         </div>
