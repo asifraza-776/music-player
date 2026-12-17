@@ -435,16 +435,15 @@ export default function NowPlayingModal() {
           <div className="now-playing-modal-actions">
             <button
               type="button"
-              className="player-action-btn np-action-btn"
+              className={`player-action-btn np-action-btn np-btn-like ${liked ? 'liked-active' : ''}`}
               onClick={() => toggleTrackLike(currentTrack.track, currentTrack.artist, currentTrack.image)}
-              style={{ color: liked ? 'var(--neon-pink)' : undefined }}
               title={liked ? 'Unlike Song' : 'Like Song'}
             >
               <i className={liked ? 'fas fa-heart' : 'far fa-heart'}></i>
             </button>
             <button
               type="button"
-              className="player-action-btn np-action-btn"
+              className="player-action-btn np-action-btn np-btn-playlist"
               onClick={() => openModal('addToPl', currentTrack)}
               title="Add to Playlist"
             >
@@ -452,7 +451,7 @@ export default function NowPlayingModal() {
             </button>
             <button
               type="button"
-              className="player-action-btn np-action-btn"
+              className="player-action-btn np-action-btn np-btn-queue"
               onClick={() => openModal('queue')}
               title="Play Queue"
             >
@@ -460,7 +459,7 @@ export default function NowPlayingModal() {
             </button>
             <button
               type="button"
-              className="player-action-btn np-action-btn"
+              className="player-action-btn np-action-btn np-btn-radio"
               onClick={() => startRadio(currentTrack.track, currentTrack.artist, currentTrack.image, currentTrack.id)}
               title="Start Song Radio"
             >
@@ -468,7 +467,7 @@ export default function NowPlayingModal() {
             </button>
             <button
               type="button"
-              className="player-action-btn np-action-btn lyrics-glow-btn"
+              className="player-action-btn np-action-btn np-btn-lyrics lyrics-glow-btn"
               onClick={() => openModal('lyrics', currentTrack)}
               title="View Lyrics"
             >
@@ -476,7 +475,7 @@ export default function NowPlayingModal() {
             </button>
             <button
               type="button"
-              className={`player-action-btn np-action-btn sleep-glow-btn ${sleepTimer ? 'active' : ''}`}
+              className={`player-action-btn np-action-btn np-btn-sleep sleep-glow-btn ${sleepTimer ? 'active' : ''}`}
               onClick={() => openModal('sleep')}
               title="Sleep Timer"
             >
@@ -486,7 +485,7 @@ export default function NowPlayingModal() {
             <button
               type="button"
               id="nowPlayingOfflineBtn"
-              className={`player-action-btn np-action-btn ${offlineSaved ? 'offline-saved' : ''}`}
+              className={`player-action-btn np-action-btn np-btn-offline ${offlineSaved ? 'offline-saved' : ''}`}
               onClick={handleToggleOffline}
               disabled={savingOffline}
               title={offlineSaved ? 'Saved Offline (Tap to remove)' : 'Save for Offline Play'}
@@ -495,7 +494,7 @@ export default function NowPlayingModal() {
             </button>
             <button
               type="button"
-              className="player-action-btn np-action-btn"
+              className="player-action-btn np-action-btn np-btn-share"
               onClick={handleShare}
               title="Share Song"
             >

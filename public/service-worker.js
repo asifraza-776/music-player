@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v71-mobile-red-download-fix';
+const CACHE_NAME = 'melodysphere-v72-colorful-action-rings';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

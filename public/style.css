@@ -4272,16 +4272,121 @@ body.player-active .toast-container {
     flex-shrink: 0;
 }
 
+.player-action-btn.now-playing-yt-btn,
 .now-playing-yt-btn {
-    border-color: rgba(255, 0, 51, 0.28) !important;
-    background: rgba(255, 0, 51, 0.08) !important;
+    border: 1.5px solid rgba(255, 0, 51, 0.72) !important;
+    background: rgba(255, 0, 51, 0.1) !important;
+    box-shadow: 0 0 10px rgba(255, 0, 51, 0.18) !important;
 }
 
+.player-action-btn.now-playing-yt-btn:hover,
 .now-playing-yt-btn:hover,
 .now-playing-yt-btn.active {
-    border-color: rgba(255, 0, 51, 0.72) !important;
-    background: rgba(255, 0, 51, 0.2) !important;
-    box-shadow: 0 0 14px rgba(255, 0, 51, 0.35);
+    border-color: #ff0033 !important;
+    background: rgba(255, 0, 51, 0.24) !important;
+    box-shadow: 0 0 14px rgba(255, 0, 51, 0.42) !important;
+}
+
+/* Distinct Neon Ring Colors for Each Now Playing Action Button */
+.player-action-btn.np-btn-like {
+    background: rgba(255, 46, 122, 0.1) !important;
+    border: 1.5px solid rgba(255, 46, 122, 0.7) !important;
+    color: #ff4d8d !important;
+    box-shadow: 0 0 10px rgba(255, 46, 122, 0.16) !important;
+}
+.player-action-btn.np-btn-like:hover,
+.player-action-btn.np-btn-like.liked-active {
+    background: rgba(255, 8, 68, 0.24) !important;
+    border-color: #ff0844 !important;
+    color: #ff2e7a !important;
+    box-shadow: 0 0 14px rgba(255, 8, 68, 0.42) !important;
+}
+
+.player-action-btn.np-btn-playlist {
+    background: rgba(0, 242, 254, 0.1) !important;
+    border: 1.5px solid rgba(0, 242, 254, 0.68) !important;
+    color: #00f2fe !important;
+    box-shadow: 0 0 10px rgba(0, 242, 254, 0.16) !important;
+}
+.player-action-btn.np-btn-playlist:hover {
+    background: rgba(0, 242, 254, 0.22) !important;
+    border-color: #00f2fe !important;
+    box-shadow: 0 0 14px rgba(0, 242, 254, 0.42) !important;
+}
+
+.player-action-btn.np-btn-queue {
+    background: rgba(168, 85, 247, 0.12) !important;
+    border: 1.5px solid rgba(168, 85, 247, 0.72) !important;
+    color: #c084fc !important;
+    box-shadow: 0 0 10px rgba(168, 85, 247, 0.18) !important;
+}
+.player-action-btn.np-btn-queue:hover {
+    background: rgba(168, 85, 247, 0.24) !important;
+    border-color: #c084fc !important;
+    box-shadow: 0 0 14px rgba(168, 85, 247, 0.42) !important;
+}
+
+.player-action-btn.np-btn-radio {
+    background: rgba(16, 185, 129, 0.11) !important;
+    border: 1.5px solid rgba(16, 185, 129, 0.72) !important;
+    color: #34d399 !important;
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.16) !important;
+}
+.player-action-btn.np-btn-radio:hover {
+    background: rgba(16, 185, 129, 0.24) !important;
+    border-color: #34d399 !important;
+    box-shadow: 0 0 14px rgba(16, 185, 129, 0.42) !important;
+}
+
+.player-action-btn.np-btn-lyrics {
+    background: rgba(245, 158, 11, 0.11) !important;
+    border: 1.5px solid rgba(245, 158, 11, 0.72) !important;
+    color: #fbbf24 !important;
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.16) !important;
+}
+.player-action-btn.np-btn-lyrics:hover {
+    background: rgba(245, 158, 11, 0.24) !important;
+    border-color: #fbbf24 !important;
+    box-shadow: 0 0 14px rgba(245, 158, 11, 0.42) !important;
+}
+
+.player-action-btn.np-btn-sleep {
+    background: rgba(96, 165, 250, 0.11) !important;
+    border: 1.5px solid rgba(96, 165, 250, 0.72) !important;
+    color: #60a5fa !important;
+    box-shadow: 0 0 10px rgba(96, 165, 250, 0.16) !important;
+}
+.player-action-btn.np-btn-sleep:hover,
+.player-action-btn.np-btn-sleep.active {
+    background: rgba(96, 165, 250, 0.24) !important;
+    border-color: #93c5fd !important;
+    box-shadow: 0 0 14px rgba(96, 165, 250, 0.42) !important;
+}
+
+.player-action-btn.np-btn-offline {
+    background: rgba(20, 184, 166, 0.11) !important;
+    border: 1.5px solid rgba(20, 184, 166, 0.72) !important;
+    color: #2dd4bf !important;
+    box-shadow: 0 0 10px rgba(20, 184, 166, 0.16) !important;
+}
+.player-action-btn.np-btn-offline:hover,
+.player-action-btn.np-btn-offline.offline-saved {
+    background: rgba(34, 197, 94, 0.22) !important;
+    border-color: #4ade80 !important;
+    color: #4ade80 !important;
+    box-shadow: 0 0 14px rgba(34, 197, 94, 0.42) !important;
+}
+
+.player-action-btn.np-btn-share {
+    background: rgba(251, 146, 60, 0.11) !important;
+    border: 1.5px solid rgba(251, 146, 60, 0.72) !important;
+    color: #fb923c !important;
+    box-shadow: 0 0 10px rgba(251, 146, 60, 0.16) !important;
+}
+.player-action-btn.np-btn-share:hover {
+    background: rgba(251, 146, 60, 0.24) !important;
+    border-color: #fdba74 !important;
+    box-shadow: 0 0 14px rgba(251, 146, 60, 0.42) !important;
 }
 
 @media (max-width: 768px) {
