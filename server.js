@@ -2563,6 +2563,63 @@ app.post("/api/user/history", async (req, res) => {
   }
 });
 
+// Submit User Problem Report -> Supabase problem_reports (with local JSON fallback)
+app.post("/api/report", async (req, res) => {
+  try {
+    const { userId, authUser } = await resolveUserContext(req);
+    const body = req.body || {};
+    const category = (body.category || "Other").toString().trim().slice(0, 60) || "Other";
+    const songTitle = (body.songTitle || "").toString().trim().slice(0, 200);
+    const message = (body.message || "").toString().trim().slice(0, 2000);
+    const userEmail = (body.email || authUser?.email || "").toString().trim().slice(0, 160);
+    const userName = (body.name || authUser?.displayName || "").toString().trim().slice(0, 120);
+    const pageUrl = (body.pageUrl || "").toString().trim().slice(0, 300);
+    const deviceInfo = (req.headers["user-agent"] || "").toString().slice(0, 280);
+
+    if (message.length < 5) {
+      return res.status(400).json({ success: false, error: "Please describe the problem (at least 5 characters)." });
+    }
+
+    const row = {
+      user_id: userId,
+      user_name: userName || (userId.startsWith("sb_") ? "User" : "Guest"),
+      user_email: userEmail || null,
+      category,
+      song_title: songTitle || null,
+      message,
+      page_url: pageUrl || null,
+      device_info: deviceInfo || null,
+      status: "open",
+    };
+
+    if (supabaseAdmin) {
+      try {
+        const { data, error } = await supabaseAdmin
+          .from("problem_reports")
+          .insert(row)
+          .select("id, created_at")
+          .single();
+        if (!error) {
+          return res.json({ success: true, cloud: true, id: data?.id || null });
+        }
+        console.warn("Supabase report insert fallback:", error.message);
+      } catch (e) {
+        console.warn("Supabase report error:", e.message);
+      }
+    }
+
+    const db = readDB();
+    if (!Array.isArray(db.reports)) db.reports = [];
+    const localReport = { id: `rep_${Date.now()}`, ...row, created_at: new Date().toISOString() };
+    db.reports.unshift(localReport);
+    db.reports = db.reports.slice(0, 200);
+    writeDB(db);
+    res.json({ success: true, cloud: false, id: localReport.id });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Clear listening history
 app.delete("/api/user/history", async (req, res) => {
   try {

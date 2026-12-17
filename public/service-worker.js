@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v72-colorful-action-rings';
+const CACHE_NAME = 'melodysphere-v73-report-problem-db';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

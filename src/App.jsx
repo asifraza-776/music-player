@@ -17,6 +17,7 @@ import NowPlayingModal from './components/Modals/NowPlayingModal';
 import QueueModal from './components/Modals/QueueModal';
 import AuthModal from './components/Modals/AuthModal';
 import PrivacyModal from './components/Modals/PrivacyModal';
+import ReportModal from './components/Modals/ReportModal';
 import WrappedModal from './components/Modals/WrappedModal';
 import { CreatePlaylistModal, AddToPlaylistModal } from './components/Modals/PlaylistModals';
 import ToastContainer from './components/ToastContainer';
@@ -75,11 +76,11 @@ function MainContent() {
 
       <div className="footer">
         <p>
-          <i className="fas fa-heart" style={{ color: 'var(--neon-pink)' }}></i> MelodySphere | Pure Ad-Free Music Discovery | Free Forever
+          <i className="fas fa-heart" style={{ color: 'var(--neon-pink)' }}></i> MelodySphere | Pure Ad-Free Music Discovery | Free Song Download
         </p>
         <div className="footer-links">
-          <button type="button" id="footerPrivacyBtn" className="footer-link-btn" onClick={() => openModal('privacy')}>
-            <i className="fas fa-shield-alt"></i> Privacy Policy & Terms
+          <button type="button" id="footerReportBtn" className="footer-link-btn" onClick={() => openModal('report')}>
+            <i className="fas fa-flag"></i> Report a Problem
           </button>
         </div>
       </div>
@@ -92,6 +93,7 @@ function MainContent() {
       <QueueModal />
       <AuthModal />
       <PrivacyModal />
+      <ReportModal />
       <WrappedModal />
       <CreatePlaylistModal />
       <AddToPlaylistModal />
