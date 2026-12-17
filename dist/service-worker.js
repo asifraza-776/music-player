@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v69-single-line-mobile-actions';
+const CACHE_NAME = 'melodysphere-v70-red-download-btn';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
