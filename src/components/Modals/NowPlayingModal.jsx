@@ -435,54 +435,49 @@ export default function NowPlayingModal() {
           <div className="now-playing-modal-actions">
             <button
               type="button"
-              className="player-action-btn"
+              className="player-action-btn np-action-btn"
               onClick={() => toggleTrackLike(currentTrack.track, currentTrack.artist, currentTrack.image)}
-              style={{ color: liked ? 'var(--neon-pink)' : undefined, width: '36px', height: '36px', fontSize: '14px' }}
+              style={{ color: liked ? 'var(--neon-pink)' : undefined }}
               title={liked ? 'Unlike Song' : 'Like Song'}
             >
               <i className={liked ? 'fas fa-heart' : 'far fa-heart'}></i>
             </button>
             <button
               type="button"
-              className="player-action-btn"
+              className="player-action-btn np-action-btn"
               onClick={() => openModal('addToPl', currentTrack)}
-              style={{ width: '36px', height: '36px', fontSize: '13px' }}
               title="Add to Playlist"
             >
               <i className="fas fa-plus"></i>
             </button>
             <button
               type="button"
-              className="player-action-btn"
+              className="player-action-btn np-action-btn"
               onClick={() => openModal('queue')}
-              style={{ width: '36px', height: '36px', fontSize: '13px' }}
               title="Play Queue"
             >
               <i className="fas fa-list-ol"></i>
             </button>
             <button
               type="button"
-              className="player-action-btn"
+              className="player-action-btn np-action-btn"
               onClick={() => startRadio(currentTrack.track, currentTrack.artist, currentTrack.image, currentTrack.id)}
-              style={{ width: '36px', height: '36px', fontSize: '13px' }}
               title="Start Song Radio"
             >
               <i className="fas fa-broadcast-tower"></i>
             </button>
             <button
               type="button"
-              className="player-action-btn lyrics-glow-btn"
+              className="player-action-btn np-action-btn lyrics-glow-btn"
               onClick={() => openModal('lyrics', currentTrack)}
-              style={{ width: '36px', height: '36px', fontSize: '13px' }}
               title="View Lyrics"
             >
               <i className="fas fa-quote-right"></i>
             </button>
             <button
               type="button"
-              className={`player-action-btn sleep-glow-btn ${sleepTimer ? 'active' : ''}`}
+              className={`player-action-btn np-action-btn sleep-glow-btn ${sleepTimer ? 'active' : ''}`}
               onClick={() => openModal('sleep')}
-              style={{ width: '36px', height: '36px', fontSize: '13px' }}
               title="Sleep Timer"
             >
               <i className="fas fa-moon"></i>
@@ -491,19 +486,17 @@ export default function NowPlayingModal() {
             <button
               type="button"
               id="nowPlayingOfflineBtn"
-              className={`player-action-btn ${offlineSaved ? 'offline-saved' : ''}`}
+              className={`player-action-btn np-action-btn ${offlineSaved ? 'offline-saved' : ''}`}
               onClick={handleToggleOffline}
               disabled={savingOffline}
-              style={{ width: '36px', height: '36px', fontSize: '13px' }}
               title={offlineSaved ? 'Saved Offline (Tap to remove)' : 'Save for Offline Play'}
             >
               <i className={`fas ${savingOffline ? 'fa-spinner fa-spin' : offlineSaved ? 'fa-check-circle' : 'fa-cloud-download-alt'}`}></i>
             </button>
             <button
               type="button"
-              className="player-action-btn"
+              className="player-action-btn np-action-btn"
               onClick={handleShare}
-              style={{ width: '36px', height: '36px', fontSize: '13px' }}
               title="Share Song"
             >
               <i className="fas fa-share-alt"></i>
@@ -511,8 +504,7 @@ export default function NowPlayingModal() {
             <a
               href={downloadUrl}
               download={`${currentTrack.track}.mp3`}
-              className="player-action-btn download-glow-btn"
-              style={{ width: '36px', height: '36px', fontSize: '13px' }}
+              className="player-action-btn np-action-btn download-glow-btn"
               title="Download Song (.mp3)"
               onClick={() => showToast?.('Downloading song...', currentTrack.track, 'info')}
             >
@@ -526,15 +518,14 @@ export default function NowPlayingModal() {
                 href={youtubeRedirectUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="player-action-btn now-playing-yt-btn"
+                className="player-action-btn np-action-btn now-playing-yt-btn"
                 onClick={() => {
                   if (isPlaying) pauseMusic?.();
                 }}
-                style={{ width: '36px', height: '36px', fontSize: '14px' }}
                 title="Watch on YouTube"
                 aria-label="Watch song on YouTube"
               >
-                <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
                   <path
                     fill="#FF0033"
                     d="M23.5 6.2a3.02 3.02 0 0 0-2.12-2.14C19.52 3.5 12 3.5 12 3.5s-7.52 0-9.38.56A3.02 3.02 0 0 0 .5 6.2 31.6 31.6 0 0 0 0 12a31.6 31.6 0 0 0 .5 5.8 3.02 3.02 0 0 0 2.12 2.14c1.86.56 9.38.56 9.38.56s7.52 0 9.38-.56a3.02 3.02 0 0 0 2.12-2.14A31.6 31.6 0 0 0 24 12a31.6 31.6 0 0 0-.5-5.8z"

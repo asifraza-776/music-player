@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v68-no-auto-open-card';
+const CACHE_NAME = 'melodysphere-v69-single-line-mobile-actions';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
@@ -55,6 +55,22 @@ self.addEventListener('fetch', (event) => {
         const cachedOffline = await cache.match(OFFLINE_PAGE);
         return cachedOffline || cache.match('/index.html');
       })
+    );
+    return;
+  }
+
+  // Always fetch fresh unhashed CSS/manifest so mobile & desktop UI updates appear immediately
+  if (url.pathname === '/style.css' || url.pathname === '/manifest.json') {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-cache' })
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(event.request))
     );
     return;
   }

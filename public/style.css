@@ -4253,6 +4253,14 @@ body.player-active .toast-container {
     margin: 0 auto;
 }
 
+.np-action-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    font-size: 13px;
+    flex-shrink: 0;
+}
+
 .now-playing-yt-btn {
     border-color: rgba(255, 0, 51, 0.28) !important;
     background: rgba(255, 0, 51, 0.08) !important;
@@ -4273,7 +4281,7 @@ body.player-active .toast-container {
 
     .now-playing-modal-body {
         align-items: center;
-        padding: 12px 16px 16px !important;
+        padding: 12px 12px 16px !important;
         gap: 10px;
     }
 
@@ -4306,10 +4314,39 @@ body.player-active .toast-container {
     }
 
     .now-playing-modal-actions {
-        flex-wrap: wrap;
-        gap: 8px;
-        padding: 6px 10px;
-        border-radius: 20px;
+        flex-wrap: nowrap;
+        justify-content: space-between;
+        gap: 4px;
+        padding: 6px 8px;
+        border-radius: 999px;
+        width: 100%;
+        max-width: 390px;
+    }
+
+    .np-action-btn {
+        width: 28px;
+        height: 28px;
+        min-width: 28px;
+        font-size: 11px;
+    }
+
+    .np-action-btn svg {
+        width: 13px;
+        height: 13px;
+    }
+}
+
+@media (max-width: 360px) {
+    .now-playing-modal-actions {
+        gap: 2px;
+        padding: 5px 6px;
+    }
+
+    .np-action-btn {
+        width: 26px;
+        height: 26px;
+        min-width: 26px;
+        font-size: 10px;
     }
 }
 
