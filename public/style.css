@@ -2102,6 +2102,7 @@ input[type="range"].custom-slider::-moz-range-thumb {
 }
 
 /* Download Button — Red Circle Border + Red Arrow */
+.player-action-btn.download-glow-btn,
 .download-glow-btn {
     background: rgba(255, 59, 92, 0.1) !important;
     border: 1.5px solid rgba(255, 59, 92, 0.72) !important;
@@ -2110,6 +2111,7 @@ input[type="range"].custom-slider::-moz-range-thumb {
     box-shadow: 0 0 10px rgba(255, 59, 92, 0.18) !important;
 }
 
+.player-action-btn.download-glow-btn:hover,
 .download-glow-btn:hover {
     background: rgba(255, 59, 92, 0.22) !important;
     border-color: #ff3b5c !important;
@@ -3258,6 +3260,13 @@ input[type="range"].custom-slider::-moz-range-thumb {
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
+    }
+
+    .player-action-btn.download-glow-btn {
+        background: rgba(255, 59, 92, 0.12) !important;
+        border: 1.5px solid rgba(255, 59, 92, 0.78) !important;
+        color: #ff3b5c !important;
+        box-shadow: 0 0 10px rgba(255, 59, 92, 0.22) !important;
     }
 
     /* Modals as Mobile Bottom-Sheets (dvh-safe for Chrome top address bar) */
