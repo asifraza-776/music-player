@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v75-privacy-free-download-features';
+const CACHE_NAME = 'melodysphere-v76-standalone-native-feel';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
