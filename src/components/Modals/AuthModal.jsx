@@ -10,6 +10,7 @@ export default function AuthModal() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
   if (activeModal !== 'auth') return null;
@@ -186,14 +187,40 @@ export default function AuthModal() {
                 </div>
                 <div className="modal-input-group">
                   <label className="modal-label">Password</label>
-                  <input
-                    type="password"
-                    className="modal-input"
-                    placeholder="Minimum 6 characters"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                  />
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      className="modal-input"
+                      placeholder="Minimum 6 characters"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      style={{ paddingRight: '42px' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((p) => !p)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      title={showPassword ? 'Hide password' : 'Show password'}
+                      style={{
+                        position: 'absolute',
+                        right: '10px',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        background: 'transparent',
+                        border: 'none',
+                        color: showPassword ? 'var(--neon-cyan)' : 'var(--text-muted)',
+                        cursor: 'pointer',
+                        padding: '4px 6px',
+                        fontSize: '15px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <i className={`fas ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                    </button>
+                  </div>
                 </div>
                 <button type="submit" className="modal-submit-btn" disabled={loading}>
                   <i className={`fas ${loading ? 'fa-spinner fa-spin' : mode === 'login' ? 'fa-sign-in-alt' : 'fa-user-plus'}`}></i>{' '}
