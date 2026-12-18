@@ -18,6 +18,9 @@ create table public.user_profiles (
   eq_preset text not null default 'normal',
   last_track jsonb,
   recent_searches jsonb not null default '[]'::jsonb,
+  visit_count integer not null default 0,
+  total_seconds_spent integer not null default 0,
+  last_visit_at timestamptz,
   created_at timestamptz not null default now(),
   last_active_at timestamptz not null default now()
 );
@@ -90,6 +93,15 @@ select
   coalesce(p.display_name, case when p.user_id like 'sb_%' then 'Logged-In User' else 'Guest User' end) as user_name,
   coalesce(p.email, '-') as email,
   case when p.user_id like 'sb_%' then 'Account' else 'Guest' end as account_type,
+  coalesce(p.visit_count, 0) as total_visits,
+  case
+    when coalesce(p.total_seconds_spent, 0) >= 3600 then
+      (p.total_seconds_spent / 3600) || 'h ' || ((p.total_seconds_spent % 3600) / 60) || 'm'
+    when coalesce(p.total_seconds_spent, 0) >= 60 then
+      (p.total_seconds_spent / 60) || 'm ' || (p.total_seconds_spent % 60) || 's'
+    else
+      coalesce(p.total_seconds_spent, 0) || 's'
+  end as time_spent,
   p.last_track->>'track' as last_played_song,
   coalesce(jsonb_array_length(l.liked_tracks), 0) as liked_songs_count,
   coalesce(jsonb_array_length(l.custom_playlists), 0) as playlists_count,

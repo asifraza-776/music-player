@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import { UIProvider, useUI } from './context/UIContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { LibraryProvider } from './context/LibraryContext';
+import { LibraryProvider, userApiFetch } from './context/LibraryContext';
 import { PlayerProvider } from './context/PlayerContext';
 import Header from './components/Header';
 import SearchView from './components/Search/SearchView';
@@ -25,13 +25,77 @@ import ToastContainer from './components/ToastContainer';
 
 function MainContent() {
   const { currentView, openModal, showToast } = useUI();
-  const { passwordRecoveryPending } = useAuth();
+  const { passwordRecoveryPending, authReady, accessToken } = useAuth();
 
   useEffect(() => {
     if (passwordRecoveryPending) {
       openModal('auth');
     }
   }, [passwordRecoveryPending, openModal]);
+
+  // Track app/website visits & active time spent per user
+  useEffect(() => {
+    if (!authReady) return;
+    let lastTick = Date.now();
+
+    const sendActivity = (payload, useKeepalive = false) => {
+      userApiFetch(
+        '/api/user/activity',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          keepalive: useKeepalive,
+        },
+        accessToken
+      ).catch(() => {});
+    };
+
+    try {
+      const visitKey = 'melodysphere_visit_logged';
+      if (!sessionStorage.getItem(visitKey)) {
+        sessionStorage.setItem(visitKey, '1');
+        sendActivity({ isVisit: true });
+      }
+    } catch (e) {
+      sendActivity({ isVisit: true });
+    }
+
+    const flushElapsed = (useKeepalive = false) => {
+      const now = Date.now();
+      const delta = Math.floor((now - lastTick) / 1000);
+      lastTick = now;
+      if (delta >= 5) {
+        sendActivity({ deltaSeconds: Math.min(300, delta) }, useKeepalive);
+      }
+    };
+
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        flushElapsed(false);
+      } else {
+        lastTick = Date.now();
+      }
+    }, 30000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushElapsed(true);
+      } else {
+        lastTick = Date.now();
+      }
+    };
+
+    const handlePageHide = () => flushElapsed(true);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [authReady, accessToken]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

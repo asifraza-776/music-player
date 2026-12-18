@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v80-forgot-password-recovery';
+const CACHE_NAME = 'melodysphere-v81-visit-and-time-tracking';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

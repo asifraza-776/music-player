@@ -2438,6 +2438,75 @@ app.get("/api/user/profile", async (req, res) => {
   }
 });
 
+// Track user visit count & time spent on app/website
+app.post("/api/user/activity", async (req, res) => {
+  try {
+    const { userId, authUser } = await resolveUserContext(req);
+    const body = req.body || {};
+    const isVisit = Boolean(body.isVisit);
+    const rawDelta = parseInt(body.deltaSeconds, 10);
+    const deltaSeconds = Number.isFinite(rawDelta) ? Math.max(0, Math.min(300, rawDelta)) : 0;
+
+    if (!isVisit && deltaSeconds <= 0) {
+      return res.json({ success: true, skipped: true });
+    }
+
+    const nowIso = new Date().toISOString();
+
+    if (supabaseAdmin) {
+      try {
+        const { data: existing, error: selErr } = await supabaseAdmin
+          .from('user_profiles')
+          .select('user_id, email, display_name, avatar_url, visit_count, total_seconds_spent')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        if (!selErr) {
+          const nextVisits = (existing?.visit_count || 0) + (isVisit ? 1 : 0);
+          const nextSeconds = (existing?.total_seconds_spent || 0) + deltaSeconds;
+          const upsertRow = {
+            user_id: userId,
+            email: authUser?.email || existing?.email || null,
+            display_name: authUser?.displayName || existing?.display_name || null,
+            avatar_url: authUser?.avatarUrl || existing?.avatar_url || null,
+            visit_count: nextVisits,
+            total_seconds_spent: nextSeconds,
+            last_active_at: nowIso,
+          };
+          if (isVisit) upsertRow.last_visit_at = nowIso;
+
+          const { error: upErr } = await supabaseAdmin.from('user_profiles').upsert(upsertRow);
+          if (!upErr) {
+            return res.json({
+              success: true,
+              cloud: true,
+              visitCount: nextVisits,
+              totalSecondsSpent: nextSeconds,
+            });
+          }
+        }
+      } catch (e) {}
+    }
+
+    const { db, userLib } = getLocalUserData(userId);
+    if (!userLib.profile) userLib.profile = { userId };
+    userLib.profile.visitCount = (userLib.profile.visitCount || 0) + (isVisit ? 1 : 0);
+    userLib.profile.totalSecondsSpent = (userLib.profile.totalSecondsSpent || 0) + deltaSeconds;
+    userLib.profile.lastActiveAt = nowIso;
+    if (isVisit) userLib.profile.lastVisitAt = nowIso;
+    writeDB(db);
+
+    res.json({
+      success: true,
+      cloud: false,
+      visitCount: userLib.profile.visitCount,
+      totalSecondsSpent: userLib.profile.totalSecondsSpent,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Update or merge user profile & settings
 app.all(["/api/user/profile"], async (req, res, next) => {
   if (req.method !== "PUT" && req.method !== "POST") return next();
