@@ -35,8 +35,13 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
 
-      - name: Make Gradlew executable
-        run: chmod +x android/gradlew
+      - name: Make Gradlew executable & accept SDK licenses
+        run: |
+          sed -i 's/\r$//' android/gradlew
+          chmod +x android/gradlew
+          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          fi
 
       - name: Build Debug APK
         working-directory: android
