@@ -2105,7 +2105,9 @@ async function resolveUserId(req) {
 }
 
 async function loadUserLibrary(req) {
-  const userId = await resolveUserId(req);
+  const { userId, authUser } = await resolveUserContext(req);
+  const userName = authUser?.displayName || (userId.startsWith('sb_') ? 'User' : 'Guest');
+  const userEmail = authUser?.email || null;
 
   if (supabaseAdmin) {
     try {
@@ -2119,6 +2121,8 @@ async function loadUserLibrary(req) {
         if (data) {
           return {
             userId,
+            userName,
+            userEmail,
             useCloud: true,
             userLib: {
               likedTracks: Array.isArray(data.liked_tracks) ? data.liked_tracks : [],
@@ -2132,13 +2136,15 @@ async function loadUserLibrary(req) {
         const emptyLib = { likedTracks: [], likedAlbums: [], likedPlaylists: [], customPlaylists: [] };
         await supabaseAdmin.from('user_libraries').upsert({
           user_id: userId,
+          user_name: userName,
+          user_email: userEmail,
           liked_tracks: emptyLib.likedTracks,
           liked_albums: emptyLib.likedAlbums,
           liked_playlists: emptyLib.likedPlaylists,
           custom_playlists: emptyLib.customPlaylists,
           updated_at: new Date().toISOString()
         });
-        return { userId, useCloud: true, userLib: emptyLib };
+        return { userId, userName, userEmail, useCloud: true, userLib: emptyLib };
       }
       console.warn('Supabase read fallback to local JSON:', error.message);
     } catch (e) {
@@ -2147,19 +2153,22 @@ async function loadUserLibrary(req) {
   }
 
   const { db, userLib } = getLocalUserData(userId);
-  return { userId, useCloud: false, db, userLib };
+  return { userId, userName, userEmail, useCloud: false, db, userLib };
 }
 
 async function saveUserLibrary(ctx) {
   if (ctx.useCloud && supabaseAdmin) {
-    const { error } = await supabaseAdmin.from('user_libraries').upsert({
+    const payload = {
       user_id: ctx.userId,
       liked_tracks: ctx.userLib.likedTracks || [],
       liked_albums: ctx.userLib.likedAlbums || [],
       liked_playlists: ctx.userLib.likedPlaylists || [],
       custom_playlists: ctx.userLib.customPlaylists || [],
       updated_at: new Date().toISOString()
-    });
+    };
+    if (ctx.userName) payload.user_name = ctx.userName;
+    if (ctx.userEmail) payload.user_email = ctx.userEmail;
+    const { error } = await supabaseAdmin.from('user_libraries').upsert(payload);
     if (!error) return true;
     console.warn('Supabase save error:', error.message);
   }
@@ -2504,7 +2513,9 @@ app.get("/api/user/history", async (req, res) => {
 // Record one track play or merge local history batch
 app.post("/api/user/history", async (req, res) => {
   try {
-    const { userId } = await resolveUserContext(req);
+    const { userId, authUser } = await resolveUserContext(req);
+    const userName = authUser?.displayName || (userId.startsWith('sb_') ? 'User' : 'Guest');
+    const userEmail = authUser?.email || null;
     const body = req.body || {};
     const incoming = Array.isArray(body.items) ? body.items : (body.track || body.title ? [body] : []);
     const validItems = incoming
@@ -2526,6 +2537,8 @@ app.post("/api/user/history", async (req, res) => {
       try {
         const rows = validItems.slice(0, 15).map((item, idx) => ({
           user_id: userId,
+          user_name: userName,
+          user_email: userEmail,
           track_id: item.id || null,
           title: item.track,
           artist: item.artist || null,
