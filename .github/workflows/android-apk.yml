@@ -33,7 +33,10 @@ jobs:
           java-version: '21'
 
       - name: Install dependencies
-        run: npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
 
       - name: Make Gradlew executable & accept SDK licenses
         run: |
