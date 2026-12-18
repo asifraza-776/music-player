@@ -79,6 +79,9 @@ function MainContent() {
           <i className="fas fa-heart" style={{ color: 'var(--neon-pink)' }}></i> MelodySphere | Pure Ad-Free Music Discovery | Free Song Download
         </p>
         <div className="footer-links">
+          <button type="button" id="footerPrivacyBtn" className="footer-link-btn" onClick={() => openModal('privacy')}>
+            <i className="fas fa-shield-alt"></i> Privacy Policy & Terms
+          </button>
           <button type="button" id="footerReportBtn" className="footer-link-btn" onClick={() => openModal('report')}>
             <i className="fas fa-flag"></i> Report a Problem
           </button>

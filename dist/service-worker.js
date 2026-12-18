@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v73-report-problem-db';
+const CACHE_NAME = 'melodysphere-v74-privacy-and-report-footer';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
