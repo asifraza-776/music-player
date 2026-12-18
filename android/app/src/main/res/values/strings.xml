@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MelodySphere</string>
+    <string name="title_activity_main">MelodySphere</string>
+    <string name="package_name">com.melodysphere.app</string>
+    <string name="custom_url_scheme">com.melodysphere.app</string>
+</resources>

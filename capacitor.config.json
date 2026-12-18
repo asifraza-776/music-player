@@ -1,0 +1,21 @@
+{
+  "appId": "com.melodysphere.app",
+  "appName": "MelodySphere",
+  "webDir": "dist",
+  "server": {
+    "url": "https://music-player-beta-eight-63.vercel.app",
+    "androidScheme": "https",
+    "allowNavigation": [
+      "music-player-beta-eight-63.vercel.app",
+      "*.supabase.co",
+      "accounts.google.com",
+      "*.youtube.com",
+      "*.youtube-nocookie.com"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#0f0c29",
+    "allowMixedContent": true,
+    "overScrollMode": "never"
+  }
+}
