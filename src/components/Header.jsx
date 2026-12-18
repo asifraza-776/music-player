@@ -3,7 +3,12 @@ import { useUI, APP_THEMES } from '../context/UIContext';
 import { useAuth } from '../context/AuthContext';
 
 export default function Header() {
-  const { currentView, setCurrentView, canInstallPWA, installPWA, openModal, theme, setTheme, showToast } = useUI();
+  const { currentView, setCurrentView, openModal, theme, setTheme, showToast } = useUI();
+  const isStandalone =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches ||
+      window.navigator?.standalone === true ||
+      Boolean(window.Capacitor?.isNativePlatform?.()));
   const { user, authEnabled } = useAuth();
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const themeWrapRef = useRef(null);
@@ -33,8 +38,14 @@ export default function Header() {
               </span>
             </div>
             <div className="header-actions-group">
-              {canInstallPWA && (
-                <button id="pwaInstallBtn" className="pwa-header-btn" onClick={installPWA} title="Install App">
+              {!isStandalone && (
+                <button
+                  id="pwaInstallBtn"
+                  type="button"
+                  className="pwa-header-btn"
+                  onClick={() => openModal('install')}
+                  title="Install App (APK / PWA)"
+                >
                   <i className="fas fa-download"></i> <span className="pwa-btn-text pwa-install-label">Install</span>
                 </button>
               )}

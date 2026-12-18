@@ -18,6 +18,7 @@ import QueueModal from './components/Modals/QueueModal';
 import AuthModal from './components/Modals/AuthModal';
 import PrivacyModal from './components/Modals/PrivacyModal';
 import ReportModal from './components/Modals/ReportModal';
+import InstallModal from './components/Modals/InstallModal';
 import WrappedModal from './components/Modals/WrappedModal';
 import { CreatePlaylistModal, AddToPlaylistModal } from './components/Modals/PlaylistModals';
 import ToastContainer from './components/ToastContainer';
@@ -97,6 +98,7 @@ function MainContent() {
       <AuthModal />
       <PrivacyModal />
       <ReportModal />
+      <InstallModal />
       <WrappedModal />
       <CreatePlaylistModal />
       <AddToPlaylistModal />

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v77-standalone-smooth-scroll';
+const CACHE_NAME = 'melodysphere-v78-install-apk-and-pwa-options';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
