@@ -18,11 +18,11 @@ html {
     touch-action: manipulation;
 }
 
-/* Disable browser pull-to-refresh only in Installed PWA / standalone app mode */
+/* Disable Chrome pull-to-refresh in Installed PWA / standalone app mode while keeping smooth scroll */
 @media all and (display-mode: standalone) {
     html,
     body {
-        overscroll-behavior-y: none;
+        overscroll-behavior-y: contain;
     }
 }
 
@@ -2362,7 +2362,7 @@ input[type="range"].custom-slider::-moz-range-thumb {
 /* Small Devices (Smartphones & Phablets, <= 768px) */
 @media (max-width: 768px) {
     html, body {
-        overflow-x: hidden !important;
+        overflow-x: clip !important;
         width: 100% !important;
     }
 

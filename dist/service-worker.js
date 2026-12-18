@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v76-standalone-native-feel';
+const CACHE_NAME = 'melodysphere-v77-standalone-smooth-scroll';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
