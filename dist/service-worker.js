@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v79-auth-password-eye';
+const CACHE_NAME = 'melodysphere-v80-forgot-password-recovery';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

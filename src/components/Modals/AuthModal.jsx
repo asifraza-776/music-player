@@ -4,19 +4,71 @@ import { useAuth } from '../../context/AuthContext';
 
 export default function AuthModal() {
   const { activeModal, closeModal, showToast } = useUI();
-  const { authEnabled, cloudDbEnabled, googleEnabled, authCallbackError, user, signInWithEmail, signUpWithEmail, signInWithGoogle, signOut } = useAuth();
+  const {
+    authEnabled,
+    cloudDbEnabled,
+    googleEnabled,
+    authCallbackError,
+    passwordRecoveryPending,
+    user,
+    signInWithEmail,
+    signUpWithEmail,
+    signInWithGoogle,
+    signOut,
+    sendPasswordReset,
+    updateUserPassword,
+    clearPasswordRecovery,
+  } = useAuth();
 
-  const [mode, setMode] = useState('login'); // 'login' | 'signup'
+  const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'forgot'
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
   const [loading, setLoading] = useState(false);
 
   if (activeModal !== 'auth') return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (passwordRecoveryPending) {
+      if (!newPassword || newPassword.length < 6) {
+        showToast('Password too short', 'Minimum 6 characters required', 'warning');
+        return;
+      }
+      setLoading(true);
+      const res = await updateUserPassword(newPassword);
+      setLoading(false);
+      if (res.success) {
+        setNewPassword('');
+        showToast('Password Updated!', 'You are now signed in with your new password', 'success');
+        closeModal();
+      } else {
+        showToast('Update Error', res.error || 'Could not update password', 'error');
+      }
+      return;
+    }
+
+    if (mode === 'forgot') {
+      if (!email.trim()) {
+        showToast('Enter your email', '', 'warning');
+        return;
+      }
+      setLoading(true);
+      const res = await sendPasswordReset(email.trim());
+      setLoading(false);
+      if (res.success) {
+        setResetSent(true);
+        showToast('Reset Link Sent!', 'Check your email inbox (or spam folder)', 'success');
+      } else {
+        showToast('Reset Error', res.error || 'Could not send reset email', 'error');
+      }
+      return;
+    }
+
     if (!email.trim() || !password) {
       showToast('Enter email & password', '', 'warning');
       return;
@@ -75,13 +127,74 @@ export default function AuthModal() {
         <div className="modal-header">
           <h3 style={{ fontSize: '17px', fontWeight: 700, color: '#fff', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <i className="fas fa-cloud" style={{ color: 'var(--neon-cyan)' }}></i>
-            {user ? 'Cloud Sync Account' : 'Cloud Sync & Login'}
+            {passwordRecoveryPending ? 'Set New Password' : user ? 'Cloud Sync Account' : 'Cloud Sync & Login'}
           </h3>
           <i className="fas fa-times close-modal" onClick={closeModal} title="Close"></i>
         </div>
 
         <div className="modal-body" style={{ padding: '20px' }}>
-          {user ? (
+          {passwordRecoveryPending ? (
+            <form onSubmit={handleSubmit}>
+              <p className="auth-guest-hint" style={{ marginBottom: '14px' }}>
+                Enter a new password for your MelodySphere account ({user?.email || 'verified'}).
+              </p>
+              <div className="modal-input-group">
+                <label className="modal-label">New Password</label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    className="modal-input"
+                    placeholder="Minimum 6 characters"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    required
+                    style={{ paddingRight: '42px' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((p) => !p)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    style={{
+                      position: 'absolute',
+                      right: '10px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'transparent',
+                      border: 'none',
+                      color: showPassword ? 'var(--neon-cyan)' : 'var(--text-muted)',
+                      cursor: 'pointer',
+                      padding: '4px 6px',
+                      fontSize: '15px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <i className={`fas ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                  </button>
+                </div>
+              </div>
+              <button type="submit" className="modal-submit-btn" disabled={loading}>
+                <i className={`fas ${loading ? 'fa-spinner fa-spin' : 'fa-key'}`}></i>{' '}
+                {loading ? 'Updating...' : 'Save New Password'}
+              </button>
+              <button
+                type="button"
+                onClick={() => clearPasswordRecovery()}
+                style={{
+                  width: '100%',
+                  marginTop: '10px',
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-muted)',
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+            </form>
+          ) : user ? (
             <div className="auth-profile-box">
               <div className="auth-avatar">
                 {user.user_metadata?.avatar_url ? (
@@ -135,98 +248,186 @@ export default function AuthModal() {
                 <button
                   type="button"
                   className={`auth-mode-tab ${mode === 'login' ? 'active' : ''}`}
-                  onClick={() => setMode('login')}
+                  onClick={() => {
+                    setMode('login');
+                    setResetSent(false);
+                  }}
                 >
                   Login
                 </button>
                 <button
                   type="button"
                   className={`auth-mode-tab ${mode === 'signup' ? 'active' : ''}`}
-                  onClick={() => setMode('signup')}
+                  onClick={() => {
+                    setMode('signup');
+                    setResetSent(false);
+                  }}
                 >
                   Create Account
                 </button>
               </div>
 
-              <button type="button" className="auth-google-btn" onClick={handleGoogle} disabled={loading}>
-                <i className="fab fa-google"></i> {loading ? 'Connecting...' : 'Continue with Google'}
-                {!googleEnabled && (
-                  <span style={{ fontSize: '10px', opacity: 0.7, marginLeft: '6px', padding: '2px 6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)' }}>
-                    Setup needed
-                  </span>
-                )}
-              </button>
-
-              <div className="auth-divider">
-                <span>OR</span>
-              </div>
-
-              <form onSubmit={handleSubmit}>
-                {mode === 'signup' && (
-                  <div className="modal-input-group">
-                    <label className="modal-label">Name (Optional)</label>
-                    <input
-                      type="text"
-                      className="modal-input"
-                      placeholder="Your name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                    />
-                  </div>
-                )}
-                <div className="modal-input-group">
-                  <label className="modal-label">Email</label>
-                  <input
-                    type="email"
-                    className="modal-input"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="modal-input-group">
-                  <label className="modal-label">Password</label>
-                  <div style={{ position: 'relative' }}>
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      className="modal-input"
-                      placeholder="Minimum 6 characters"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      style={{ paddingRight: '42px' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((p) => !p)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      title={showPassword ? 'Hide password' : 'Show password'}
+              {mode === 'forgot' ? (
+                <form onSubmit={handleSubmit}>
+                  <p className="auth-guest-hint" style={{ marginBottom: '14px' }}>
+                    Enter your registered email and we&rsquo;ll send you a password reset link.
+                  </p>
+                  {resetSent && (
+                    <div
                       style={{
-                        position: 'absolute',
-                        right: '10px',
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        background: 'transparent',
-                        border: 'none',
-                        color: showPassword ? 'var(--neon-cyan)' : 'var(--text-muted)',
-                        cursor: 'pointer',
-                        padding: '4px 6px',
-                        fontSize: '15px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
+                        background: 'rgba(16, 185, 129, 0.14)',
+                        border: '1px solid rgba(16, 185, 129, 0.4)',
+                        color: '#6ee7b7',
+                        fontSize: '12px',
+                        borderRadius: '10px',
+                        padding: '10px 12px',
+                        marginBottom: '12px',
                       }}
                     >
-                      <i className={`fas ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
-                    </button>
+                      <i className="fas fa-check-circle" style={{ marginRight: '6px' }}></i>
+                      Reset link sent to <strong>{email}</strong>. Open the link in your email to set a new password.
+                    </div>
+                  )}
+                  <div className="modal-input-group">
+                    <label className="modal-label">Registered Email</label>
+                    <input
+                      type="email"
+                      className="modal-input"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                    />
                   </div>
-                </div>
-                <button type="submit" className="modal-submit-btn" disabled={loading}>
-                  <i className={`fas ${loading ? 'fa-spinner fa-spin' : mode === 'login' ? 'fa-sign-in-alt' : 'fa-user-plus'}`}></i>{' '}
-                  {loading ? 'Please wait...' : mode === 'login' ? 'Login & Sync' : 'Sign Up & Sync'}
-                </button>
-              </form>
+                  <button type="submit" className="modal-submit-btn" disabled={loading}>
+                    <i className={`fas ${loading ? 'fa-spinner fa-spin' : 'fa-paper-plane'}`}></i>{' '}
+                    {loading ? 'Sending...' : 'Send Reset Link'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('login');
+                      setResetSent(false);
+                    }}
+                    style={{
+                      width: '100%',
+                      marginTop: '12px',
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--neon-cyan)',
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <i className="fas fa-arrow-left" style={{ marginRight: '5px' }}></i> Back to Login
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <button type="button" className="auth-google-btn" onClick={handleGoogle} disabled={loading}>
+                    <i className="fab fa-google"></i> {loading ? 'Connecting...' : 'Continue with Google'}
+                    {!googleEnabled && (
+                      <span style={{ fontSize: '10px', opacity: 0.7, marginLeft: '6px', padding: '2px 6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)' }}>
+                        Setup needed
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="auth-divider">
+                    <span>OR</span>
+                  </div>
+
+                  <form onSubmit={handleSubmit}>
+                    {mode === 'signup' && (
+                      <div className="modal-input-group">
+                        <label className="modal-label">Name (Optional)</label>
+                        <input
+                          type="text"
+                          className="modal-input"
+                          placeholder="Your name"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                        />
+                      </div>
+                    )}
+                    <div className="modal-input-group">
+                      <label className="modal-label">Email</label>
+                      <input
+                        type="email"
+                        className="modal-input"
+                        placeholder="you@example.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="modal-input-group">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                        <label className="modal-label" style={{ marginBottom: 0 }}>Password</label>
+                        {mode === 'login' && (
+                          <button
+                            type="button"
+                            id="forgotPasswordBtn"
+                            onClick={() => {
+                              setMode('forgot');
+                              setResetSent(false);
+                            }}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: 'var(--neon-cyan)',
+                              fontSize: '12px',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              padding: 0,
+                            }}
+                          >
+                            Forgot Password?
+                          </button>
+                        )}
+                      </div>
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          className="modal-input"
+                          placeholder="Minimum 6 characters"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          required
+                          style={{ paddingRight: '42px' }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((p) => !p)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          title={showPassword ? 'Hide password' : 'Show password'}
+                          style={{
+                            position: 'absolute',
+                            right: '10px',
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            background: 'transparent',
+                            border: 'none',
+                            color: showPassword ? 'var(--neon-cyan)' : 'var(--text-muted)',
+                            cursor: 'pointer',
+                            padding: '4px 6px',
+                            fontSize: '15px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <i className={`fas ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                        </button>
+                      </div>
+                    </div>
+                    <button type="submit" className="modal-submit-btn" disabled={loading}>
+                      <i className={`fas ${loading ? 'fa-spinner fa-spin' : mode === 'login' ? 'fa-sign-in-alt' : 'fa-user-plus'}`}></i>{' '}
+                      {loading ? 'Please wait...' : mode === 'login' ? 'Login & Sync' : 'Sign Up & Sync'}
+                    </button>
+                  </form>
+                </>
+              )}
             </>
           )}
         </div>

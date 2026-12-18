@@ -11,6 +11,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [session, setSession] = useState(null);
   const [authCallbackError, setAuthCallbackError] = useState('');
+  const [passwordRecoveryPending, setPasswordRecoveryPending] = useState(false);
 
   const supabaseRef = useRef(null);
   const configRef = useRef({ url: '', anonKey: '' });
@@ -78,6 +79,10 @@ export function AuthProvider({ children }) {
           const { data: subData } = client.auth.onAuthStateChange((event, nextSession) => {
             setSession(nextSession || null);
             setUser(nextSession?.user || null);
+            if (event === 'PASSWORD_RECOVERY') {
+              setPasswordRecoveryPending(true);
+              setAuthCallbackError('');
+            }
             if (event === 'SIGNED_IN') {
               setAuthCallbackError('');
               if (
@@ -175,6 +180,32 @@ export function AuthProvider({ children }) {
     }
     setUser(null);
     setSession(null);
+    setPasswordRecoveryPending(false);
+  }, []);
+
+  const sendPasswordReset = useCallback(async (email) => {
+    if (!supabaseRef.current) {
+      return { success: false, error: 'Supabase login is not configured yet.' };
+    }
+    const { error } = await supabaseRef.current.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    });
+    if (error) return { success: false, error: error.message };
+    return { success: true };
+  }, []);
+
+  const updateUserPassword = useCallback(async (newPassword) => {
+    if (!supabaseRef.current) {
+      return { success: false, error: 'Supabase login is not configured yet.' };
+    }
+    const { data, error } = await supabaseRef.current.auth.updateUser({ password: newPassword });
+    if (error) return { success: false, error: error.message };
+    setPasswordRecoveryPending(false);
+    return { success: true, user: data?.user };
+  }, []);
+
+  const clearPasswordRecovery = useCallback(() => {
+    setPasswordRecoveryPending(false);
   }, []);
 
   return (
@@ -185,6 +216,7 @@ export function AuthProvider({ children }) {
         googleEnabled,
         authReady,
         authCallbackError,
+        passwordRecoveryPending,
         user,
         session,
         accessToken: session?.access_token || '',
@@ -192,6 +224,9 @@ export function AuthProvider({ children }) {
         signUpWithEmail,
         signInWithGoogle,
         signOut,
+        sendPasswordReset,
+        updateUserPassword,
+        clearPasswordRecovery,
       }}
     >
       {children}

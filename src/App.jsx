@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import { UIProvider, useUI } from './context/UIContext';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { LibraryProvider } from './context/LibraryContext';
 import { PlayerProvider } from './context/PlayerContext';
 import Header from './components/Header';
@@ -25,6 +25,13 @@ import ToastContainer from './components/ToastContainer';
 
 function MainContent() {
   const { currentView, openModal, showToast } = useUI();
+  const { passwordRecoveryPending } = useAuth();
+
+  useEffect(() => {
+    if (passwordRecoveryPending) {
+      openModal('auth');
+    }
+  }, [passwordRecoveryPending, openModal]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
