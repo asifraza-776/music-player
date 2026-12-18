@@ -28,20 +28,32 @@ export default function PrivacyModal() {
           <div className="privacy-section">
             <h4><i className="fas fa-music"></i> About MelodySphere</h4>
             <p>
-              MelodySphere is a free, ad-free music discovery and streaming companion built for searching songs,
-              exploring charts, viewing synced lyrics, and organizing personal playlists across devices.
+              MelodySphere is a free, ad-free music discovery, streaming, and <strong>Free Song Download</strong> platform
+              built for searching tracks, exploring viral charts, enjoying 24/7 live FM radio, reading synced lyrics,
+              and organizing playlists seamlessly across phone and desktop.
             </p>
           </div>
 
           <div className="privacy-section">
-            <h4><i className="fas fa-user-lock"></i> Account, Google Sign-In & Data Stored</h4>
+            <h4><i className="fas fa-download"></i> Free MP3 Song Downloads & Key Features</h4>
+            <ul>
+              <li><strong>Free Song Download (.mp3):</strong> Download supported tracks directly to your device as high-quality <code>.mp3</code> files with one tap from the player bar or Now Playing card — completely free, with no subscription or ads.</li>
+              <li><strong>Offline Mode:</strong> Tap &ldquo;Save Offline&rdquo; to cache tracks inside your browser so you can listen anytime without an internet connection from your Library&rsquo;s Offline tab.</li>
+              <li><strong>HD Audio &amp; YouTube Links:</strong> Streams high-bitrate 320kbps audio with instant YouTube redirect buttons if you want to watch the official music video.</li>
+              <li><strong>Live Synced Lyrics &amp; Party Mode:</strong> Follow real-time scrolling lyrics, tap any line to seek, or open full-screen Party Mode.</li>
+              <li><strong>Equalizer, Sleep Timer &amp; Radio:</strong> Customize sound with EQ presets &amp; playback speed, set an auto-stop sleep timer, tune into 24/7 Desi/Lo-Fi FM radio, and generate your shareable <em>MelodySphere Wrapped</em> card.</li>
+            </ul>
+          </div>
+
+          <div className="privacy-section">
+            <h4><i className="fas fa-user-lock"></i> Account, Google Sign-In &amp; Data Stored</h4>
             <p>
               You can use MelodySphere anytime in <strong>Guest Mode</strong> without signing up. If you choose to sign in
               via Email or <strong>Continue with Google</strong> (powered by Supabase Auth):
             </p>
             <ul>
               <li>We receive only your basic profile information (email address, display name, and profile avatar).</li>
-              <li>Your liked tracks, albums, custom playlists, listening history, equalizer preset, and recent searches are stored securely in our Supabase database solely to sync your library across your phone and laptop.</li>
+              <li>Your liked tracks, albums, custom playlists, listening history, equalizer preset, recent searches, and any submitted problem reports are stored securely in our Supabase database solely to sync your library and improve app reliability.</li>
               <li>We never sell, rent, or share your personal data with third-party advertisers.</li>
             </ul>
           </div>

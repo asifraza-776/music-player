@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v74-privacy-and-report-footer';
+const CACHE_NAME = 'melodysphere-v75-privacy-free-download-features';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
