@@ -32,11 +32,11 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install dependencies & sync Capacitor
-        run: |
-          npm install --no-audit --no-fund
-          npm run build
-          npx cap sync android
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
 
       - name: Make Gradlew executable
         run: chmod +x android/gradlew
