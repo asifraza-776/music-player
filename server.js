@@ -1268,10 +1268,13 @@ const TOP_DESI_ARTISTS = [
   { name: "Khesari Lal Yadav", country: "india", tag: "Bhojpuri Superstar / Trending", listeners: 14200000, playcount: 75000000, image: "https://c.saavncdn.com/artists/Khesari_Lal_Yadav_004_20241119074533_500x500.jpg" },
   { name: "Shilpi Raj", country: "india", tag: "Bhojpuri Queen / Viral Hits", listeners: 12900000, playcount: 69000000, image: "https://c.saavncdn.com/artists/Shilpi_Raj_003_20250310065400_500x500.jpg" },
   { name: "Neelkamal Singh", country: "india", tag: "Bhojpuri Melody / Romantic", listeners: 10400000, playcount: 54000000, image: "https://c.saavncdn.com/artists/Neelkamal_Singh_002_20251006060110_500x500.jpg" },
-  { name: "Ritesh Pandey", country: "india", tag: "Bhojpuri Party / Folk Pop", listeners: 9800000, playcount: 51000000, image: "https://c.saavncdn.com/artists/Ritesh_Pandey_003_20230922124324_500x500.jpg" }
+  { name: "Ritesh Pandey", country: "india", tag: "Bhojpuri Party / Folk Pop", listeners: 9800000, playcount: 51000000, image: "https://c.saavncdn.com/artists/Ritesh_Pandey_003_20230922124324_500x500.jpg" },
+  { name: "Anupam Roy", country: "india", tag: "Bengali Modern / Indie", listeners: 9200000, playcount: 49000000, image: "https://c.saavncdn.com/artists/Anupam_Roy_007_20250623084828_500x500.jpg" },
+  { name: "Iman Chakraborty", country: "india", tag: "Bengali Folk / Classical", listeners: 8400000, playcount: 44000000, image: "https://c.saavncdn.com/333/Praktan-Bengali-2016-500x500.jpg" },
+  { name: "Lagnajita Chakraborty", country: "india", tag: "Bengali Romantic / Indie", listeners: 7900000, playcount: 41000000, image: "https://c.saavncdn.com/292/Sweater-Bengali-2025-20250118054443-500x500.jpg" }
 ];
 
-// Get Charts (Top Indian, Pakistani & Bhojpuri Artists)
+// Get Charts (Top Indian, Pakistani, Bhojpuri & Bengali Artists)
 app.get("/api/charts", (req, res) => {
   try {
     const country = (req.query.country || 'all').toLowerCase();
@@ -1282,6 +1285,8 @@ app.get("/api/charts", (req, res) => {
       list = TOP_DESI_ARTISTS.filter(a => a.country === 'pakistan');
     } else if (country === 'bhojpuri') {
       list = TOP_DESI_ARTISTS.filter(a => /bhojpuri/i.test(a.tag || ''));
+    } else if (country === 'bengali') {
+      list = TOP_DESI_ARTISTS.filter(a => /bengali/i.test(a.tag || '') || /arijit singh|shreya ghoshal|kumar sanu/i.test(a.name || ''));
     }
     res.json({
       success: true,
@@ -1355,6 +1360,26 @@ app.get("/api/charts/songs", async (req, res) => {
       }
     } else if (region === 'bhojpuri') {
       songs = await fetchSaavnChartList('1134768973', 25);
+    } else if (region === 'bengali') {
+      const liveBengali = await fetchSaavnChartList('216324105', 25);
+      const seenBn = new Set();
+      const mergedBn = [
+        ...fallbackBengaliSongs.map((s) => ({
+          id: s.id,
+          name: s.title,
+          artist: s.artist,
+          album: 'Bengali Hits',
+          year: '',
+          image: s.image,
+        })),
+        ...liveBengali,
+      ].filter((s) => {
+        const k = (s.name || '').toLowerCase().trim();
+        if (!k || seenBn.has(k)) return false;
+        seenBn.add(k);
+        return true;
+      });
+      songs = mergedBn.slice(0, 25).map((s, idx) => ({ ...s, rank: idx + 1 }));
     } else if (region === 'punjabi') {
       songs = await fetchSaavnChartList('3958470', 25);
     } else if (region === 'ost') {
@@ -3323,10 +3348,26 @@ const fallbackBhojpuriSongs = [
   { id: "5gIkV85Z", title: "Afeem", artist: "Khesari Lal Yadav, Shilpi Raj", duration: "220", image: "https://c.saavncdn.com/421/Afeem-Bhojpuri-2026-20260827185804-500x500.jpg", category: "Bhojpuri" }
 ];
 
+const fallbackBengaliSongs = [
+  { id: "NHnzBoDF", title: "Lal Shari Poriya Konna", artist: "Shohag Mredha", duration: "372", image: "https://c.saavncdn.com/962/Lal-Shari-Poriya-Konna-Short-Version-Bengali-2026-20260311051102-500x500.jpg", category: "Bengali" },
+  { id: "-yS1dRof", title: "Bulbuli", artist: "Ritu Raj, Nandita", duration: "346", image: "https://c.saavncdn.com/533/Bulbuli-Bengali-2025-20250910134119-500x500.jpg", category: "Bengali" },
+  { id: "ncfGhwzi", title: "Tumi Jake Bhalobaso", artist: "Iman Chakraborty, Anupam Roy", duration: "289", image: "https://c.saavncdn.com/333/Praktan-Bengali-2016-500x500.jpg", category: "Bengali" },
+  { id: "VDjB0QMB", title: "Bojhena Shey Bojhena", artist: "Arijit Singh", duration: "429", image: "https://c.saavncdn.com/075/Bojhena-Shey-Bojhena-Original-Motion-Picture-Soundtrack-Bengali-2012-20260815020404-500x500.jpg", category: "Bengali" },
+  { id: "jBK4ho_Z", title: "Preme Pora Baron", artist: "Lagnajita Chakraborty", duration: "236", image: "https://c.saavncdn.com/292/Sweater-Bengali-2025-20250118054443-500x500.jpg", category: "Bengali" },
+  { id: "k7YTOJKr", title: "Mon Majhi Re", artist: "Arijit Singh", duration: "309", image: "https://c.saavncdn.com/153/Boss-Bengali-2013-500x500.jpg", category: "Bengali" },
+  { id: "BYy6TOoU", title: "Boba Tunnel", artist: "Anupam Roy", duration: "247", image: "https://c.saavncdn.com/097/Chotushkone-Bengali-2014-500x500.jpg", category: "Bengali" },
+  { id: "h_2beWiW", title: "Alo", artist: "Tahsan", duration: "487", image: "https://c.saavncdn.com/280/Best-of-Tahsan-English-2022-20220702234751-500x500.jpg", category: "Bengali" },
+  { id: "vmtGy4hO", title: "Tumi Robe Nirobe", artist: "Debolina Nandy", duration: "260", image: "https://c.saavncdn.com/404/Tumi-Robe-Nirobe-Bengali-2020-20200702220040-500x500.jpg", category: "Bengali" },
+  { id: "fk_aSXlC", title: "Oboseshe", artist: "Arijit Singh", duration: "215", image: "https://c.saavncdn.com/272/Kishmish-Bengali-2022-20220421164035-500x500.jpg", category: "Bengali" },
+  { id: "EcOaN-B5", title: "Kotha Koiyo Na", artist: "Arpita Das", duration: "322", image: "https://c.saavncdn.com/088/Kotha-Koiyo-Na-Bengali-2024-20240628095005-500x500.jpg", category: "Bengali" },
+  { id: "bZTAROSO", title: "Long Distance Love | Coke Studio Bangla", artist: "Ankan Kumar, Modernotaku, Shuvendu Das Shuvo", duration: "282", image: "https://c.saavncdn.com/862/Long-Distance-Love-Coke-Studio-Bangla-Bengali-2025-20250909053639-500x500.jpg", category: "Bengali" }
+];
+
 let exploreSongsCache = {
   popularSongs: [],
   recentSongs: [],
   bhojpuriSongs: [],
+  bengaliSongs: [],
   expiresAt: 0
 };
 
@@ -3337,12 +3378,14 @@ async function getExploreSongs(forceRefresh = false) {
     exploreSongsCache.expiresAt > now &&
     exploreSongsCache.popularSongs.length > 0 &&
     exploreSongsCache.recentSongs.length > 0 &&
-    exploreSongsCache.bhojpuriSongs.length > 0
+    exploreSongsCache.bhojpuriSongs.length > 0 &&
+    exploreSongsCache.bengaliSongs.length > 0
   ) {
     return {
       popularSongs: exploreSongsCache.popularSongs,
       recentSongs: exploreSongsCache.recentSongs,
-      bhojpuriSongs: exploreSongsCache.bhojpuriSongs
+      bhojpuriSongs: exploreSongsCache.bhojpuriSongs,
+      bengaliSongs: exploreSongsCache.bengaliSongs
     };
   }
 
@@ -3371,10 +3414,11 @@ async function getExploreSongs(forceRefresh = false) {
   };
 
   try {
-    const [popularResult, recentResult, bhojpuriResult] = await Promise.all([
+    const [popularResult, recentResult, bhojpuriResult, bengaliResult] = await Promise.all([
       fetchJioPlaylist("1134543272"), // Hindi India Superhits Top 50
       fetchJioPlaylist("1210453303"), // Latest Hindi Songs
-      fetchJioPlaylist("216324302", "Bhojpuri") // Bhojpuri Viral Hits
+      fetchJioPlaylist("216324302", "Bhojpuri"), // Bhojpuri Viral Hits
+      fetchJioPlaylist("216324105", "Bengali") // Bangla Viral Hits
     ]);
 
     let finalPopular = popularResult.length > 0 ? popularResult : await fetchJioPlaylist("47599074");
@@ -3383,24 +3427,35 @@ async function getExploreSongs(forceRefresh = false) {
     let finalRecent = recentResult.length > 0 ? recentResult : fallbackRecentSongs;
     let finalBhojpuri = bhojpuriResult.length > 0 ? bhojpuriResult : fallbackBhojpuriSongs;
 
+    const seenBn = new Set();
+    const finalBengali = [...fallbackBengaliSongs, ...bengaliResult].filter((s) => {
+      const k = (s.title || '').toLowerCase().trim();
+      if (!k || seenBn.has(k)) return false;
+      seenBn.add(k);
+      return true;
+    });
+
     exploreSongsCache = {
       popularSongs: finalPopular,
       recentSongs: finalRecent,
       bhojpuriSongs: finalBhojpuri,
+      bengaliSongs: finalBengali,
       expiresAt: now + 15 * 60 * 1000 // 15 min TTL
     };
 
     return {
       popularSongs: finalPopular,
       recentSongs: finalRecent,
-      bhojpuriSongs: finalBhojpuri
+      bhojpuriSongs: finalBhojpuri,
+      bengaliSongs: finalBengali
     };
   } catch (err) {
     console.error("Error in getExploreSongs:", err);
     return {
       popularSongs: fallbackPopularSongs,
       recentSongs: fallbackRecentSongs,
-      bhojpuriSongs: fallbackBhojpuriSongs
+      bhojpuriSongs: fallbackBhojpuriSongs,
+      bengaliSongs: fallbackBengaliSongs
     };
   }
 }
@@ -3431,10 +3486,14 @@ app.get("/api/saavn/featured", async (req, res) => {
     const popularSongs = rotateOrShuffleSongs(rawExplore.popularSongs, shouldShuffle, 0);
     const recentSongs = rotateOrShuffleSongs(rawExplore.recentSongs, shouldShuffle, 2);
     const bhojpuriSongs = rotateOrShuffleSongs(rawExplore.bhojpuriSongs, shouldShuffle, 1);
+    const bengaliSongs = shouldShuffle
+      ? rotateOrShuffleSongs(rawExplore.bengaliSongs, true, 4)
+      : (rawExplore.bengaliSongs || fallbackBengaliSongs);
     const ostSongs = rotateOrShuffleSongs(curatedOstSongs, shouldShuffle, 3);
 
     const featuredPlaylists = [
       { id: "47599074", title: "Trending Bollywood Hits", image: "https://c.saavncdn.com/editorial/NowTrending_20260423085344_500x500.jpg", count: 37, category: "Trending" },
+      { id: "216324105", title: "Bangla Viral Hits", image: "https://c.saavncdn.com/editorial/BanglaViralHits_20261124120103_500x500.jpg", count: 30, category: "Bengali" },
       { id: "216324302", title: "Bhojpuri Viral Hits", image: "https://c.saavncdn.com/editorial/BhojpuriViralHits_20261214111548.jpg", count: 20, category: "Bhojpuri" },
       { id: "1134768973", title: "Bhojpuri: India Superhits Top 50", image: "https://c.saavncdn.com/editorial/Bhojpuri-IndiaSuperhitsTop50_20261211060853.jpg", count: 50, category: "Bhojpuri" },
       { id: "154546814", title: "90s Romance - Hindi", image: "https://c.saavncdn.com/editorial/90sRomanceHindi_20260302042658_500x500.jpg", count: 42, category: "90s & 2000s" },
@@ -3493,6 +3552,7 @@ app.get("/api/saavn/featured", async (req, res) => {
       popularSongs,
       recentSongs,
       bhojpuriSongs,
+      bengaliSongs,
       ostSongs,
       playlists: featuredPlaylists,
       albums: trendingAlbums

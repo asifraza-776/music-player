@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v83-native-google-custom-tab';
+const CACHE_NAME = 'melodysphere-v84-bengali-songs-tab';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

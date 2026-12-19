@@ -10,6 +10,7 @@ export default function ExploreView() {
   const [popularSongs, setPopularSongs] = useState([]);
   const [recentSongs, setRecentSongs] = useState([]);
   const [bhojpuriSongs, setBhojpuriSongs] = useState([]);
+  const [bengaliSongs, setBengaliSongs] = useState([]);
   const [ostSongs, setOstSongs] = useState([]);
   const [radioStations, setRadioStations] = useState([]);
   const [allPlaylists, setAllPlaylists] = useState([]);
@@ -19,6 +20,7 @@ export default function ExploreView() {
   const [visiblePopularCount, setVisiblePopularCount] = useState(8);
   const [visibleRecentCount, setVisibleRecentCount] = useState(8);
   const [visibleBhojpuriCount, setVisibleBhojpuriCount] = useState(8);
+  const [visibleBengaliCount, setVisibleBengaliCount] = useState(8);
   const [visibleOstCount, setVisibleOstCount] = useState(8);
   const [visiblePlaylistsCount, setVisiblePlaylistsCount] = useState(8);
   const [visibleAlbumsCount, setVisibleAlbumsCount] = useState(8);
@@ -65,6 +67,7 @@ export default function ExploreView() {
     { label: 'Trending', text: 'Trending', icon: 'fa-fire' },
     { label: 'Drama OSTs', text: 'Drama OSTs', icon: 'fa-theater-masks' },
     { label: 'Bhojpuri', text: 'Bhojpuri', icon: 'fa-music' },
+    { label: 'Bengali', text: 'Bengali', icon: 'fa-music' },
     { label: 'Romance', text: 'Romance', icon: 'fa-heart' },
     { label: 'Punjabi', text: 'Punjabi', icon: 'fa-drum' },
     { label: 'Lo-Fi', text: 'Lo-Fi Chill', icon: 'fa-moon' },
@@ -88,6 +91,7 @@ export default function ExploreView() {
         setPopularSongs(data.popularSongs || []);
         setRecentSongs(data.recentSongs || []);
         setBhojpuriSongs(data.bhojpuriSongs || []);
+        setBengaliSongs(data.bengaliSongs || []);
         setOstSongs(data.ostSongs || []);
         setAllPlaylists(data.playlists || []);
         setAllAlbums(data.albums || []);
@@ -165,6 +169,7 @@ export default function ExploreView() {
     setVisiblePopularCount(8);
     setVisibleRecentCount(8);
     setVisibleBhojpuriCount(8);
+    setVisibleBengaliCount(8);
     setVisibleOstCount(8);
     setVisiblePlaylistsCount(8);
     setVisibleAlbumsCount(8);
@@ -174,12 +179,14 @@ export default function ExploreView() {
     if (activeCategory === 'All') return songs;
     const cat = activeCategory.toLowerCase();
     if (cat === 'bhojpuri' && bhojpuriSongs.length > 0) return bhojpuriSongs;
+    if (cat === 'bengali' && bengaliSongs.length > 0) return bengaliSongs;
     if (cat === 'drama osts' && ostSongs.length > 0) return ostSongs;
     const matched = songs.filter((s) => {
       const str = `${s.title} ${s.artist}`.toLowerCase();
       if (cat === 'trending') return true;
       if (cat === 'drama osts' && /ost|original score|khuda aur|humsafar|musht|tere bin|ishq murshid|yashal/i.test(str)) return true;
       if (cat === 'bhojpuri' && /bhojpuri|pawan singh|khesari|shilpi raj|neelkamal|ritesh pandey|kallu|lahanga/i.test(str)) return true;
+      if (cat === 'bengali' && /bengali|bangla|lal shari|bulbuli|anupam roy|iman chakraborty|lagnajita|bojhena|boba tunnel|preme pora/i.test(str)) return true;
       if (cat === 'romance' && /love|ishq|pyaar|dil|arijit|mithoon|sachet|jaan|romantic/i.test(str)) return true;
       if (cat === 'punjabi' && /punjabi|sidhu|karan|diljit|ap dhillon|shubh|jass/i.test(str)) return true;
       if (cat === 'lo-fi' && /lofi|lo-fi|chill|acoustic|unplugged|midnight/i.test(str)) return true;
@@ -199,6 +206,13 @@ export default function ExploreView() {
     id: s.id || '',
   }));
   const visibleBhojpuriSongs = bhojpuriSongs.slice(0, visibleBhojpuriCount);
+  const bengaliQueue = bengaliSongs.map((s) => ({
+    track: s.title,
+    artist: s.artist,
+    image: s.image || '',
+    id: s.id || '',
+  }));
+  const visibleBengaliSongs = bengaliSongs.slice(0, visibleBengaliCount);
 
   const ostQueue = ostSongs.map((s) => ({
     track: s.title,
@@ -743,6 +757,24 @@ export default function ExploreView() {
               onExplore: () => handleCategoryChange('Bhojpuri'),
               exploreLabel: 'Explore Bhojpuri',
               loadMoreLabel: 'Load More Bhojpuri Songs',
+            })}
+
+          {/* Bengali Viral & Classic Hits Section */}
+          {activeCategory === 'All' &&
+            renderCuratedTrackHub({
+              id: 'exploreBengaliSection',
+              gridId: 'exploreBengaliGrid',
+              title: 'Bengali Viral & Classic Hits',
+              icon: 'fa-music',
+              iconColor: 'var(--neon-cyan)',
+              songs: bengaliSongs,
+              visibleSongs: visibleBengaliSongs,
+              queue: bengaliQueue,
+              visibleCount: visibleBengaliCount,
+              onLoadMore: () => setVisibleBengaliCount((prev) => prev + 8),
+              onExplore: () => handleCategoryChange('Bengali'),
+              exploreLabel: 'Explore Bengali',
+              loadMoreLabel: 'Load More Bengali Songs',
             })}
 
           {/* 24/7 Live Desi & Lo-Fi Radio Stations */}

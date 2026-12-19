@@ -95,7 +95,7 @@ export default function ChartsView() {
       <div className="charts-section" id="chartsArtistsSection">
         <div className="section-header charts-top-header" style={{ flexWrap: 'wrap', gap: '14px' }}>
           <div className="section-title">
-            <i className="fas fa-chart-line"></i> Top Artists (India, Pakistan &amp; Bhojpuri)
+            <i className="fas fa-chart-line"></i> Top Artists (India, Pakistan, Bhojpuri &amp; Bengali)
           </div>
           <button
             type="button"
@@ -108,10 +108,11 @@ export default function ChartsView() {
 
         <div className="explore-category-bar charts-subfilter-bar" style={{ marginBottom: '20px', paddingBottom: '6px' }}>
           {[
-            { id: 'all', icon: 'fa-fire', label: `All Artists (${activeTab === 'all' ? topArtists.length : '39'})` },
+            { id: 'all', icon: 'fa-fire', label: `All Artists (${activeTab === 'all' ? topArtists.length : '42'})` },
             { id: 'india', icon: 'fa-flag', label: 'India' },
             { id: 'pakistan', icon: 'fa-star-and-crescent', label: 'Pakistan' },
             { id: 'bhojpuri', icon: 'fa-music', label: 'Bhojpuri' },
+            { id: 'bengali', icon: 'fa-music', label: 'Bengali' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -143,6 +144,8 @@ export default function ChartsView() {
                     ? 'Pakistan'
                     : /bhojpuri/i.test(artist.tag || '')
                     ? 'Bhojpuri'
+                    : /bengali/i.test(artist.tag || '')
+                    ? 'Bengali'
                     : 'India';
                 return (
                   <div
@@ -224,6 +227,7 @@ export default function ChartsView() {
             { id: 'global', icon: 'fa-globe', label: 'Global Top 25' },
             { id: 'ost', icon: 'fa-theater-masks', label: 'Drama OSTs' },
             { id: 'bhojpuri', icon: 'fa-music', label: 'Bhojpuri Top 25' },
+            { id: 'bengali', icon: 'fa-music', label: 'Bengali Top 25' },
             { id: 'punjabi', icon: 'fa-drum', label: 'Punjabi Hits' },
           ].map((reg) => (
             <button
