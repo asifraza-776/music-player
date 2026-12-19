@@ -63,6 +63,40 @@ export function AuthProvider({ children }) {
             })
             .catch(() => {});
 
+          const handleNativeAuthUrl = async (rawUrl) => {
+            if (!rawUrl || !supabaseRef.current) return;
+            try {
+              const parsed = new URL(rawUrl);
+              const hashP = new URLSearchParams((parsed.hash || '').replace(/^#/, ''));
+              const errDesc = parsed.searchParams.get('error_description') || hashP.get('error_description');
+              if (errDesc) {
+                setAuthCallbackError(errDesc.replace(/\+/g, ' '));
+                return;
+              }
+              const code = parsed.searchParams.get('code');
+              if (code) {
+                const { error: exErr } = await supabaseRef.current.auth.exchangeCodeForSession(code);
+                if (exErr) setAuthCallbackError(exErr.message);
+                return;
+              }
+              const accessToken = hashP.get('access_token');
+              const refreshToken = hashP.get('refresh_token');
+              if (accessToken && refreshToken) {
+                await supabaseRef.current.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+              }
+            } catch (err) {
+              console.warn('Native auth callback error:', err.message);
+            }
+          };
+
+          window.__melodyHandleNativeAuthCallback = handleNativeAuthUrl;
+          try {
+            const pendingUrl = window.MelodyAndroidMedia?.consumePendingAuthCallback?.();
+            if (pendingUrl) {
+              await handleNativeAuthUrl(pendingUrl);
+            }
+          } catch (e) {}
+
           const { data: sessionData } = await client.auth.getSession();
           if (!mounted) return;
           setSession(sessionData?.session || null);
@@ -160,10 +194,12 @@ export function AuthProvider({ children }) {
       }
     } catch (e) {}
 
-    const { error } = await supabaseRef.current.auth.signInWithOAuth({
+    const isNativeAndroid = Boolean(window.MelodyAndroidMedia?.openExternalAuth);
+    const { data, error } = await supabaseRef.current.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: window.location.origin,
+        redirectTo: isNativeAndroid ? 'com.melodysphere.app://auth-callback' : window.location.origin,
+        skipBrowserRedirect: isNativeAndroid,
         queryParams: {
           access_type: 'offline',
           prompt: 'select_account',
@@ -171,6 +207,9 @@ export function AuthProvider({ children }) {
       },
     });
     if (error) return { success: false, error: error.message };
+    if (isNativeAndroid && data?.url) {
+      window.MelodyAndroidMedia.openExternalAuth(data.url);
+    }
     return { success: true };
   }, []);
 

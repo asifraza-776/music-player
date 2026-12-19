@@ -3,18 +3,22 @@ package com.melodysphere.app;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 
+import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private String pendingAuthCallbackUrl = null;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -46,6 +50,38 @@ public class MainActivity extends BridgeActivity {
                 );
             }
         }));
+
+        handleAuthIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAuthIntent(intent);
+    }
+
+    private void handleAuthIntent(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        Uri data = intent.getData();
+        if ("com.melodysphere.app".equals(data.getScheme()) && "auth-callback".equals(data.getHost())) {
+            String callbackUrl = data.toString();
+            pendingAuthCallbackUrl = callbackUrl;
+            dispatchAuthCallbackToWebView(callbackUrl);
+        }
+    }
+
+    private void dispatchAuthCallbackToWebView(String callbackUrl) {
+        if (callbackUrl == null || getBridge() == null || getBridge().getWebView() == null) return;
+        final String escaped = callbackUrl.replace("\\", "\\\\").replace("'", "\\'");
+        runOnUiThread(() -> {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().evaluateJavascript(
+                        "if(window.__melodyHandleNativeAuthCallback){window.__melodyHandleNativeAuthCallback('" + escaped + "');}",
+                        null
+                );
+            }
+        });
     }
 
     private class MelodyMediaBridge {
@@ -69,6 +105,24 @@ public class MainActivity extends BridgeActivity {
             Intent intent = new Intent(MainActivity.this, MediaPlaybackService.class);
             intent.setAction(MediaPlaybackService.ACTION_STOP_SERVICE);
             startService(intent);
+        }
+
+        @JavascriptInterface
+        public void openExternalAuth(String authUrl) {
+            if (authUrl == null || authUrl.isEmpty()) return;
+            runOnUiThread(() -> {
+                CustomTabsIntent customTabsIntent = new CustomTabsIntent.Builder()
+                        .setShowTitle(true)
+                        .build();
+                customTabsIntent.launchUrl(MainActivity.this, Uri.parse(authUrl));
+            });
+        }
+
+        @JavascriptInterface
+        public String consumePendingAuthCallback() {
+            String url = pendingAuthCallbackUrl;
+            pendingAuthCallbackUrl = null;
+            return url != null ? url : "";
         }
     }
 

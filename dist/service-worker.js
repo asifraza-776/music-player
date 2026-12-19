@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v82-native-android-media-fix';
+const CACHE_NAME = 'melodysphere-v83-native-google-custom-tab';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
