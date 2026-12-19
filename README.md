@@ -8,6 +8,13 @@
 
 ---
 
+## Download & Install
+
+- **Web App / PWA (Mobile & Desktop):** [Open MelodySphere Web App (PWA)](https://music-player-beta-eight-63.vercel.app) — open in Chrome, Edge, or Safari and tap **Install -> Install Web App (PWA)**
+- **Android App (`.apk`):** [Download MelodySphere.apk](https://github.com/asifraza-776/music-player/releases/download/apk-latest/MelodySphere.apk) — standalone Android APK with lock-screen media controls & 1-tap Google Sign-In
+
+---
+
 ## Features
 
 - **Fast HD Streaming & Search:** Smart multi-source search across Tracks, Artists, Albums, Playlists, Drama OSTs, Bhojpuri, and Hindi/Global hits with server-side stream caching and next-track prefetching.
