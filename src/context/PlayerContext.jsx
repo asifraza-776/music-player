@@ -281,6 +281,8 @@ export function PlayerProvider({ children }) {
   const ensureAudioEqualizer = useCallback(() => {
     try {
       if (!audioRef.current) return;
+      // In Android WebView / Capacitor APK, routing <audio> through Web Audio API causes buffer stuttering
+      if (window.MelodyAndroidMedia || window.Capacitor?.isNativePlatform?.()) return;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
 
@@ -1069,6 +1071,9 @@ export function PlayerProvider({ children }) {
       navigator.mediaSession.playbackState = 'none';
       navigator.mediaSession.metadata = null;
     }
+    try {
+      window.MelodyAndroidMedia?.stopService?.();
+    } catch (e) {}
   }, []);
 
   const handleTrackEnded = useCallback(() => {
@@ -1428,26 +1433,50 @@ export function PlayerProvider({ children }) {
       const maxDur = durationRef.current > 0 ? durationRef.current : Infinity;
       seekToTime(Math.min(maxDur, (currentTimeRef.current || 0) + offset));
     });
+
+    // Native Android APK lock-screen & notification control bridge
+    window.__melodyNativeMediaAction = (action) => {
+      if (action === 'play') resumeMusic();
+      else if (action === 'pause' || action === 'stop') pauseMusic();
+      else if (action === 'next') playNext(false);
+      else if (action === 'prev') playPrevious();
+    };
   }, [currentTrack, resumeMusic, pauseMusic, playPrevious, playNext, seekToTime]);
 
-  // Keep OS MediaSession playback state and lock-screen seek bar synced
+  // Keep OS MediaSession & Native Android Notification / Lock Screen synced
   const currentWholeSecond = Math.floor(currentTime || 0);
   useEffect(() => {
-    if (!('mediaSession' in navigator)) return;
-    navigator.mediaSession.playbackState = !currentTrack ? 'none' : isPlaying ? 'playing' : 'paused';
-    if (
-      currentTrack &&
-      playbackSource !== 'radio' &&
-      duration > 0 &&
-      Number.isFinite(duration) &&
-      typeof navigator.mediaSession.setPositionState === 'function'
-    ) {
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = !currentTrack ? 'none' : isPlaying ? 'playing' : 'paused';
+      if (
+        currentTrack &&
+        playbackSource !== 'radio' &&
+        duration > 0 &&
+        Number.isFinite(duration) &&
+        typeof navigator.mediaSession.setPositionState === 'function'
+      ) {
+        try {
+          navigator.mediaSession.setPositionState({
+            duration,
+            playbackRate: playbackRate > 0 ? playbackRate : 1,
+            position: Math.min(Math.max(0, currentWholeSecond), duration),
+          });
+        } catch (e) {}
+      }
+    }
+
+    if (window.MelodyAndroidMedia) {
       try {
-        navigator.mediaSession.setPositionState({
-          duration,
-          playbackRate: playbackRate > 0 ? playbackRate : 1,
-          position: Math.min(Math.max(0, currentWholeSecond), duration),
-        });
+        if (!currentTrack) {
+          window.MelodyAndroidMedia.stopService?.();
+        } else {
+          window.MelodyAndroidMedia.updateMetadata?.(
+            String(currentTrack.track || 'MelodySphere'),
+            String(currentTrack.artist || 'MelodySphere'),
+            String(currentTrack.image || ''),
+            Boolean(isPlaying)
+          );
+        }
       } catch (e) {}
     }
   }, [currentTrack, isPlaying, playbackSource, duration, playbackRate, currentWholeSecond]);

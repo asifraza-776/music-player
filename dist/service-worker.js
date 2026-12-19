@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v81-visit-and-time-tracking';
+const CACHE_NAME = 'melodysphere-v82-native-android-media-fix';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

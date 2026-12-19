@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v78-install-apk-and-pwa-options';
+const CACHE_NAME = 'melodysphere-v82-native-android-media-fix';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
