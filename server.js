@@ -1383,8 +1383,9 @@ app.get("/api/charts/songs", async (req, res) => {
     } else if (region === 'punjabi') {
       songs = await fetchSaavnChartList('3958470', 25);
     } else if (region === 'reels') {
-      songs = await fetchSaavnChartList('1269241159', 25);
-      if (songs.length === 0) {
+      const liveReels = await fetchSaavnChartList('1269241159', 25);
+      let reelsList = liveReels;
+      if (reelsList.length === 0) {
         try {
           const sRes = await fetchWithTimeout(
             'https://www.jiosaavn.com/api.php?__call=search.getPlaylistResults&q=Trending+On+Reels&_format=json&_marker=0&n=3&p=1&ctx=web6dot0',
@@ -1393,12 +1394,30 @@ app.get("/api/charts/songs", async (req, res) => {
           );
           const sData = await sRes.json();
           const freshId = sData?.results?.[0]?.listid;
-          if (freshId) songs = await fetchSaavnChartList(freshId, 25);
+          if (freshId) reelsList = await fetchSaavnChartList(freshId, 25);
         } catch (e) {}
       }
-      if (songs.length === 0) {
-        songs = await fetchSaavnChartList('1297282877', 25);
+      if (reelsList.length === 0) {
+        reelsList = await fetchSaavnChartList('1297282877', 25);
       }
+      const seenReels = new Set();
+      const mergedReels = [
+        ...curatedReelsBoostSongs.map((s) => ({
+          id: s.id,
+          name: s.title,
+          artist: s.artist,
+          album: 'Instagram Trending',
+          year: '',
+          image: s.image,
+        })),
+        ...reelsList,
+      ].filter((s) => {
+        const k = (s.name || '').toLowerCase().trim();
+        if (!k || seenReels.has(k)) return false;
+        seenReels.add(k);
+        return true;
+      });
+      songs = mergedReels.slice(0, 25).map((s, idx) => ({ ...s, rank: idx + 1 }));
     } else if (region === 'ost') {
       songs = curatedOstSongs.map((s, idx) => ({
         id: s.id,
@@ -3306,6 +3325,11 @@ app.get("/api/saavn/playlist", async (req, res) => {
   }
 });
 
+const curatedReelsBoostSongs = [
+  { id: "AZpBDVpd", title: "Sohnea", artist: "Miss Pooja", duration: "194", image: "https://c.saavncdn.com/269/Sohnea-Punjabi-2017-500x500.jpg", category: "Instagram Trending" },
+  { id: "feXt1ivE", title: "Sohneya", artist: "Nirvair Pannu", duration: "188", image: "https://c.saavncdn.com/064/MAJESTIC-Punjabi-2024-20240916184341-500x500.jpg", category: "Instagram Trending" }
+];
+
 // Fallback collections for Explore Popular & Recent songs
 const fallbackPopularSongs = [
   { id: "s1", title: "Tum Hi Ho", artist: "Arijit Singh, Mithoon", duration: "262", image: "https://c.saavncdn.com/430/Aashiqui-2-Hindi-2013-500x500.jpg" },
@@ -3444,8 +3468,15 @@ async function getExploreSongs(forceRefresh = false) {
 
     let finalRecent = recentResult.length > 0 ? recentResult : fallbackRecentSongs;
     let finalBhojpuri = bhojpuriResult.length > 0 ? bhojpuriResult : fallbackBhojpuriSongs;
-    let finalReels = reelsResult.length > 0 ? reelsResult : await fetchJioPlaylist("1297282877", "Instagram Trending");
-    if (finalReels.length === 0) finalReels = finalPopular;
+    let rawReels = reelsResult.length > 0 ? reelsResult : await fetchJioPlaylist("1297282877", "Instagram Trending");
+    if (rawReels.length === 0) rawReels = finalPopular;
+    const seenReels = new Set();
+    const finalReels = [...curatedReelsBoostSongs, ...rawReels].filter((s) => {
+      const k = (s.title || '').toLowerCase().trim();
+      if (!k || seenReels.has(k)) return false;
+      seenReels.add(k);
+      return true;
+    });
 
     const seenBn = new Set();
     const finalBengali = [...fallbackBengaliSongs, ...bengaliResult].filter((s) => {
