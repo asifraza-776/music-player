@@ -3420,13 +3420,15 @@ async function getExploreSongs(forceRefresh = false) {
     exploreSongsCache.popularSongs.length > 0 &&
     exploreSongsCache.recentSongs.length > 0 &&
     exploreSongsCache.bhojpuriSongs.length > 0 &&
-    exploreSongsCache.bengaliSongs.length > 0
+    exploreSongsCache.bengaliSongs.length > 0 &&
+    exploreSongsCache.reelsSongs?.length > 0
   ) {
     return {
       popularSongs: exploreSongsCache.popularSongs,
       recentSongs: exploreSongsCache.recentSongs,
       bhojpuriSongs: exploreSongsCache.bhojpuriSongs,
-      bengaliSongs: exploreSongsCache.bengaliSongs
+      bengaliSongs: exploreSongsCache.bengaliSongs,
+      reelsSongs: exploreSongsCache.reelsSongs
     };
   }
 
