@@ -1382,6 +1382,23 @@ app.get("/api/charts/songs", async (req, res) => {
       songs = mergedBn.slice(0, 25).map((s, idx) => ({ ...s, rank: idx + 1 }));
     } else if (region === 'punjabi') {
       songs = await fetchSaavnChartList('3958470', 25);
+    } else if (region === 'reels') {
+      songs = await fetchSaavnChartList('1269241159', 25);
+      if (songs.length === 0) {
+        try {
+          const sRes = await fetchWithTimeout(
+            'https://www.jiosaavn.com/api.php?__call=search.getPlaylistResults&q=Trending+On+Reels&_format=json&_marker=0&n=3&p=1&ctx=web6dot0',
+            { headers: SAAVN_HEADERS },
+            5000
+          );
+          const sData = await sRes.json();
+          const freshId = sData?.results?.[0]?.listid;
+          if (freshId) songs = await fetchSaavnChartList(freshId, 25);
+        } catch (e) {}
+      }
+      if (songs.length === 0) {
+        songs = await fetchSaavnChartList('1297282877', 25);
+      }
     } else if (region === 'ost') {
       songs = curatedOstSongs.map((s, idx) => ({
         id: s.id,
@@ -3414,11 +3431,12 @@ async function getExploreSongs(forceRefresh = false) {
   };
 
   try {
-    const [popularResult, recentResult, bhojpuriResult, bengaliResult] = await Promise.all([
+    const [popularResult, recentResult, bhojpuriResult, bengaliResult, reelsResult] = await Promise.all([
       fetchJioPlaylist("1134543272"), // Hindi India Superhits Top 50
       fetchJioPlaylist("1210453303"), // Latest Hindi Songs
       fetchJioPlaylist("216324302", "Bhojpuri"), // Bhojpuri Viral Hits
-      fetchJioPlaylist("216324105", "Bengali") // Bangla Viral Hits
+      fetchJioPlaylist("216324105", "Bengali"), // Bangla Viral Hits
+      fetchJioPlaylist("1269241159", "Instagram Trending") // Trending On Reels
     ]);
 
     let finalPopular = popularResult.length > 0 ? popularResult : await fetchJioPlaylist("47599074");
@@ -3426,6 +3444,8 @@ async function getExploreSongs(forceRefresh = false) {
 
     let finalRecent = recentResult.length > 0 ? recentResult : fallbackRecentSongs;
     let finalBhojpuri = bhojpuriResult.length > 0 ? bhojpuriResult : fallbackBhojpuriSongs;
+    let finalReels = reelsResult.length > 0 ? reelsResult : await fetchJioPlaylist("1297282877", "Instagram Trending");
+    if (finalReels.length === 0) finalReels = finalPopular;
 
     const seenBn = new Set();
     const finalBengali = [...fallbackBengaliSongs, ...bengaliResult].filter((s) => {
@@ -3440,6 +3460,7 @@ async function getExploreSongs(forceRefresh = false) {
       recentSongs: finalRecent,
       bhojpuriSongs: finalBhojpuri,
       bengaliSongs: finalBengali,
+      reelsSongs: finalReels,
       expiresAt: now + 15 * 60 * 1000 // 15 min TTL
     };
 
@@ -3447,7 +3468,8 @@ async function getExploreSongs(forceRefresh = false) {
       popularSongs: finalPopular,
       recentSongs: finalRecent,
       bhojpuriSongs: finalBhojpuri,
-      bengaliSongs: finalBengali
+      bengaliSongs: finalBengali,
+      reelsSongs: finalReels
     };
   } catch (err) {
     console.error("Error in getExploreSongs:", err);
@@ -3455,7 +3477,8 @@ async function getExploreSongs(forceRefresh = false) {
       popularSongs: fallbackPopularSongs,
       recentSongs: fallbackRecentSongs,
       bhojpuriSongs: fallbackBhojpuriSongs,
-      bengaliSongs: fallbackBengaliSongs
+      bengaliSongs: fallbackBengaliSongs,
+      reelsSongs: fallbackPopularSongs
     };
   }
 }
@@ -3489,9 +3512,13 @@ app.get("/api/saavn/featured", async (req, res) => {
     const bengaliSongs = shouldShuffle
       ? rotateOrShuffleSongs(rawExplore.bengaliSongs, true, 4)
       : (rawExplore.bengaliSongs || fallbackBengaliSongs);
+    const reelsSongs = shouldShuffle
+      ? rotateOrShuffleSongs(rawExplore.reelsSongs, true, 5)
+      : (rawExplore.reelsSongs || rawExplore.popularSongs || fallbackPopularSongs);
     const ostSongs = rotateOrShuffleSongs(curatedOstSongs, shouldShuffle, 3);
 
     const featuredPlaylists = [
+      { id: "1269241159", title: "Instagram Trending On Reels", image: "https://c.saavncdn.com/editorial/NowTrending_20260423085344_500x500.jpg", count: 83, category: "Instagram Trending" },
       { id: "47599074", title: "Trending Bollywood Hits", image: "https://c.saavncdn.com/editorial/NowTrending_20260423085344_500x500.jpg", count: 37, category: "Trending" },
       { id: "216324105", title: "Bangla Viral Hits", image: "https://c.saavncdn.com/editorial/BanglaViralHits_20261124120103_500x500.jpg", count: 30, category: "Bengali" },
       { id: "216324302", title: "Bhojpuri Viral Hits", image: "https://c.saavncdn.com/editorial/BhojpuriViralHits_20261214111548.jpg", count: 20, category: "Bhojpuri" },
@@ -3553,6 +3580,7 @@ app.get("/api/saavn/featured", async (req, res) => {
       recentSongs,
       bhojpuriSongs,
       bengaliSongs,
+      reelsSongs,
       ostSongs,
       playlists: featuredPlaylists,
       albums: trendingAlbums

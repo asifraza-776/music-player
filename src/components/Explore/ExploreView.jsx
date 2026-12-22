@@ -11,6 +11,7 @@ export default function ExploreView() {
   const [recentSongs, setRecentSongs] = useState([]);
   const [bhojpuriSongs, setBhojpuriSongs] = useState([]);
   const [bengaliSongs, setBengaliSongs] = useState([]);
+  const [reelsSongs, setReelsSongs] = useState([]);
   const [ostSongs, setOstSongs] = useState([]);
   const [radioStations, setRadioStations] = useState([]);
   const [allPlaylists, setAllPlaylists] = useState([]);
@@ -21,6 +22,7 @@ export default function ExploreView() {
   const [visibleRecentCount, setVisibleRecentCount] = useState(8);
   const [visibleBhojpuriCount, setVisibleBhojpuriCount] = useState(8);
   const [visibleBengaliCount, setVisibleBengaliCount] = useState(8);
+  const [visibleReelsCount, setVisibleReelsCount] = useState(8);
   const [visibleOstCount, setVisibleOstCount] = useState(8);
   const [visiblePlaylistsCount, setVisiblePlaylistsCount] = useState(8);
   const [visibleAlbumsCount, setVisibleAlbumsCount] = useState(8);
@@ -65,6 +67,7 @@ export default function ExploreView() {
   const categories = [
     { label: 'All', text: 'All', icon: 'fa-globe' },
     { label: 'Trending', text: 'Trending', icon: 'fa-fire' },
+    { label: 'Instagram Trending', text: 'Instagram Trending', icon: 'fa-hashtag' },
     { label: 'Drama OSTs', text: 'Drama OSTs', icon: 'fa-theater-masks' },
     { label: 'Bhojpuri', text: 'Bhojpuri', icon: 'fa-music' },
     { label: 'Bengali', text: 'Bengali', icon: 'fa-music' },
@@ -92,6 +95,7 @@ export default function ExploreView() {
         setRecentSongs(data.recentSongs || []);
         setBhojpuriSongs(data.bhojpuriSongs || []);
         setBengaliSongs(data.bengaliSongs || []);
+        setReelsSongs(data.reelsSongs || []);
         setOstSongs(data.ostSongs || []);
         setAllPlaylists(data.playlists || []);
         setAllAlbums(data.albums || []);
@@ -170,6 +174,7 @@ export default function ExploreView() {
     setVisibleRecentCount(8);
     setVisibleBhojpuriCount(8);
     setVisibleBengaliCount(8);
+    setVisibleReelsCount(8);
     setVisibleOstCount(8);
     setVisiblePlaylistsCount(8);
     setVisibleAlbumsCount(8);
@@ -180,6 +185,7 @@ export default function ExploreView() {
     const cat = activeCategory.toLowerCase();
     if (cat === 'bhojpuri' && bhojpuriSongs.length > 0) return bhojpuriSongs;
     if (cat === 'bengali' && bengaliSongs.length > 0) return bengaliSongs;
+    if (cat === 'instagram trending' && reelsSongs.length > 0) return reelsSongs;
     if (cat === 'drama osts' && ostSongs.length > 0) return ostSongs;
     const matched = songs.filter((s) => {
       const str = `${s.title} ${s.artist}`.toLowerCase();
@@ -221,6 +227,14 @@ export default function ExploreView() {
     id: s.id || '',
   }));
   const visibleOstSongs = ostSongs.slice(0, visibleOstCount);
+
+  const reelsQueue = reelsSongs.map((s) => ({
+    track: s.title,
+    artist: s.artist,
+    image: s.image || '',
+    id: s.id || '',
+  }));
+  const visibleReelsSongs = reelsSongs.slice(0, visibleReelsCount);
 
   const renderCuratedTrackHub = ({ id, gridId, title, icon, iconColor, songs, visibleSongs, queue, visibleCount, onLoadMore, onExplore, exploreLabel, loadMoreLabel }) => {
     if (!songs || songs.length === 0) return null;
@@ -722,6 +736,24 @@ export default function ExploreView() {
             )}
           </div>
           )}
+
+          {/* Instagram & Reels Trending Section */}
+          {activeCategory === 'All' &&
+            renderCuratedTrackHub({
+              id: 'exploreReelsSection',
+              gridId: 'exploreReelsGrid',
+              title: 'Instagram Trending Songs (Live Reels)',
+              icon: 'fa-hashtag',
+              iconColor: 'var(--neon-pink)',
+              songs: reelsSongs,
+              visibleSongs: visibleReelsSongs,
+              queue: reelsQueue,
+              visibleCount: visibleReelsCount,
+              onLoadMore: () => setVisibleReelsCount((prev) => prev + 8),
+              onExplore: () => handleCategoryChange('Instagram Trending'),
+              exploreLabel: 'Explore Reels Hits',
+              loadMoreLabel: 'Load More Instagram Hits',
+            })}
 
           {/* Popular Drama OSTs Section */}
           {activeCategory === 'All' &&

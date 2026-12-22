@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v85-headphone-earbud-controls';
+const CACHE_NAME = 'melodysphere-v86-instagram-reels-trending';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
