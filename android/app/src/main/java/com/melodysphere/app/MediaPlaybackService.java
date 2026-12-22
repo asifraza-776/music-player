@@ -68,6 +68,12 @@ public class MediaPlaybackService extends Service {
     private boolean pausedByAudioFocus = false;
     private final ExecutorService artExecutor = Executors.newSingleThreadExecutor();
 
+    private String currentTitle = "MelodySphere";
+    private String currentArtist = "Stream Free Music";
+    private String currentImageUrl = "";
+    private Bitmap currentArtBitmap = null;
+    private boolean isPlaying = false;
+
     private final AudioManager.OnAudioFocusChangeListener audioFocusChangeListener = focusChange -> {
         switch (focusChange) {
             case AudioManager.AUDIOFOCUS_LOSS:
@@ -110,12 +116,6 @@ public class MediaPlaybackService extends Service {
             }
         }
     };
-
-    private String currentTitle = "MelodySphere";
-    private String currentArtist = "Stream Free Music";
-    private String currentImageUrl = "";
-    private Bitmap currentArtBitmap = null;
-    private boolean isPlaying = false;
 
     @Override
     public void onCreate() {
