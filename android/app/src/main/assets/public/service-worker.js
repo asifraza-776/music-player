@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v83-native-google-custom-tab';
+const CACHE_NAME = 'melodysphere-v85-headphone-earbud-controls';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

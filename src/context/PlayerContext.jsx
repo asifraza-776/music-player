@@ -1434,12 +1434,23 @@ export function PlayerProvider({ children }) {
       seekToTime(Math.min(maxDur, (currentTimeRef.current || 0) + offset));
     });
 
-    // Native Android APK lock-screen & notification control bridge
+    // Native Android APK lock-screen, notification & Bluetooth headphone control bridge
     window.__melodyNativeMediaAction = (action) => {
       if (action === 'play') resumeMusic();
       else if (action === 'pause' || action === 'stop') pauseMusic();
       else if (action === 'next') playNext(false);
       else if (action === 'prev') playPrevious();
+      else if (action === 'duck') {
+        if (audioRef.current) {
+          const baseVol = isMutedRef.current ? 0 : (volumeRef.current ?? 100) / 100;
+          audioRef.current.volume = Math.max(0, Math.min(1, baseVol * 0.25));
+        }
+      } else if (action === 'unduck') {
+        if (audioRef.current) {
+          const baseVol = isMutedRef.current ? 0 : (volumeRef.current ?? 100) / 100;
+          audioRef.current.volume = Math.max(0, Math.min(1, baseVol));
+        }
+      }
     };
   }, [currentTrack, resumeMusic, pauseMusic, playPrevious, playNext, seekToTime]);
 
