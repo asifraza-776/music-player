@@ -1401,22 +1401,28 @@ app.get("/api/charts/songs", async (req, res) => {
         reelsList = await fetchSaavnChartList('1297282877', 25);
       }
       const seenReels = new Set();
-      const mergedReels = [
-        ...curatedReelsBoostSongs.map((s) => ({
+      const liveTop = reelsList.filter((s) => {
+        const k = (s.name || '').toLowerCase().trim();
+        if (!k || seenReels.has(k)) return false;
+        seenReels.add(k);
+        return true;
+      });
+      const extraBoost = curatedReelsBoostSongs
+        .map((s) => ({
           id: s.id,
           name: s.title,
           artist: s.artist,
           album: 'Instagram Trending',
           year: '',
           image: s.image,
-        })),
-        ...reelsList,
-      ].filter((s) => {
-        const k = (s.name || '').toLowerCase().trim();
-        if (!k || seenReels.has(k)) return false;
-        seenReels.add(k);
-        return true;
-      });
+        }))
+        .filter((s) => {
+          const k = (s.name || '').toLowerCase().trim();
+          if (!k || seenReels.has(k)) return false;
+          seenReels.add(k);
+          return true;
+        });
+      const mergedReels = [...liveTop.slice(0, 25 - extraBoost.length), ...extraBoost];
       songs = mergedReels.slice(0, 25).map((s, idx) => ({ ...s, rank: idx + 1 }));
     } else if (region === 'ost') {
       songs = curatedOstSongs.map((s, idx) => ({
@@ -3473,7 +3479,7 @@ async function getExploreSongs(forceRefresh = false) {
     let rawReels = reelsResult.length > 0 ? reelsResult : await fetchJioPlaylist("1297282877", "Instagram Trending");
     if (rawReels.length === 0) rawReels = finalPopular;
     const seenReels = new Set();
-    const finalReels = [...curatedReelsBoostSongs, ...rawReels].filter((s) => {
+    const finalReels = [...rawReels, ...curatedReelsBoostSongs].filter((s) => {
       const k = (s.title || '').toLowerCase().trim();
       if (!k || seenReels.has(k)) return false;
       seenReels.add(k);
