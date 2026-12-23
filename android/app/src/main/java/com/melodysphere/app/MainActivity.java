@@ -101,6 +101,19 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void updateProgress(long positionMs, long durationMs, boolean isPlaying) {
+            try {
+                Intent intent = new Intent(MainActivity.this, MediaPlaybackService.class);
+                intent.setAction(MediaPlaybackService.ACTION_UPDATE_PROGRESS);
+                intent.putExtra(MediaPlaybackService.EXTRA_POSITION_MS, positionMs);
+                intent.putExtra(MediaPlaybackService.EXTRA_DURATION_MS, durationMs);
+                intent.putExtra(MediaPlaybackService.EXTRA_PLAYING, isPlaying);
+                startService(intent);
+            } catch (Exception ignored) {
+            }
+        }
+
+        @JavascriptInterface
         public void stopService() {
             Intent intent = new Intent(MainActivity.this, MediaPlaybackService.class);
             intent.setAction(MediaPlaybackService.ACTION_STOP_SERVICE);
@@ -123,6 +136,15 @@ public class MainActivity extends BridgeActivity {
             String url = pendingAuthCallbackUrl;
             pendingAuthCallbackUrl = null;
             return url != null ? url : "";
+        }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (MediaPlaybackService.isCurrentlyPlaying() && getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().onResume();
+            getBridge().getWebView().resumeTimers();
         }
     }
 

@@ -38,6 +38,7 @@ public class MediaPlaybackService extends Service {
     public static final int NOTIFICATION_ID = 1001;
 
     public static final String ACTION_UPDATE = "com.melodysphere.app.ACTION_UPDATE";
+    public static final String ACTION_UPDATE_PROGRESS = "com.melodysphere.app.ACTION_UPDATE_PROGRESS";
     public static final String ACTION_STOP_SERVICE = "com.melodysphere.app.ACTION_STOP_SERVICE";
     public static final String ACTION_PLAY = "com.melodysphere.app.ACTION_PLAY";
     public static final String ACTION_PAUSE = "com.melodysphere.app.ACTION_PAUSE";
@@ -48,15 +49,22 @@ public class MediaPlaybackService extends Service {
     public static final String EXTRA_ARTIST = "artist";
     public static final String EXTRA_IMAGE = "image";
     public static final String EXTRA_PLAYING = "playing";
+    public static final String EXTRA_POSITION_MS = "position_ms";
+    public static final String EXTRA_DURATION_MS = "duration_ms";
 
     public interface ActionListener {
         void onMediaAction(String action);
     }
 
     private static volatile ActionListener actionListener;
+    private static volatile boolean servicePlaying = false;
 
     public static void setActionListener(ActionListener listener) {
         actionListener = listener;
+    }
+
+    public static boolean isCurrentlyPlaying() {
+        return servicePlaying;
     }
 
     private MediaSessionCompat mediaSession;
@@ -68,6 +76,8 @@ public class MediaPlaybackService extends Service {
     private String currentImageUrl = "";
     private Bitmap currentArtBitmap = null;
     private boolean isPlaying = false;
+    private long currentPositionMs = 0L;
+    private long currentDurationMs = 0L;
 
     private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
         @Override
@@ -140,11 +150,17 @@ public class MediaPlaybackService extends Service {
 
             @Override
             public void onPlay() {
+                isPlaying = true;
+                servicePlaying = true;
+                updatePlaybackStateOnly();
                 dispatchAction("play");
             }
 
             @Override
             public void onPause() {
+                isPlaying = false;
+                servicePlaying = false;
+                updatePlaybackStateOnly();
                 dispatchAction("pause");
             }
 
@@ -159,7 +175,16 @@ public class MediaPlaybackService extends Service {
             }
 
             @Override
+            public void onSeekTo(long pos) {
+                currentPositionMs = Math.max(0L, pos);
+                updatePlaybackStateOnly();
+                dispatchAction("seek:" + currentPositionMs);
+            }
+
+            @Override
             public void onStop() {
+                isPlaying = false;
+                servicePlaying = false;
                 dispatchAction("stop");
                 stopForeground(true);
                 stopSelf();
@@ -210,10 +235,28 @@ public class MediaPlaybackService extends Service {
             dispatchAction("prev");
             return START_STICKY;
         } else if (ACTION_STOP_SERVICE.equals(action)) {
+            isPlaying = false;
+            servicePlaying = false;
             releaseWakeLock();
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
+        }
+
+        if (ACTION_UPDATE_PROGRESS.equals(action)) {
+            long posMs = intent.getLongExtra(EXTRA_POSITION_MS, currentPositionMs);
+            long durMs = intent.getLongExtra(EXTRA_DURATION_MS, currentDurationMs);
+            boolean playingNow = intent.getBooleanExtra(EXTRA_PLAYING, isPlaying);
+            boolean durationChanged = durMs > 0 && durMs != currentDurationMs;
+            currentPositionMs = Math.max(0L, posMs);
+            if (durMs > 0) currentDurationMs = durMs;
+            isPlaying = playingNow;
+            servicePlaying = playingNow;
+            if (durationChanged) {
+                updateMediaMetadataOnly();
+            }
+            updatePlaybackStateOnly();
+            return START_STICKY;
         }
 
         if (ACTION_UPDATE.equals(action)) {
@@ -221,8 +264,13 @@ public class MediaPlaybackService extends Service {
             String artist = intent.getStringExtra(EXTRA_ARTIST);
             String image = intent.getStringExtra(EXTRA_IMAGE);
             isPlaying = intent.getBooleanExtra(EXTRA_PLAYING, false);
+            servicePlaying = isPlaying;
 
-            if (title != null && !title.isEmpty()) currentTitle = title;
+            if (title != null && !title.isEmpty() && !title.equals(currentTitle)) {
+                currentTitle = title;
+                currentPositionMs = 0L;
+                currentDurationMs = 0L;
+            }
             if (artist != null && !artist.isEmpty()) currentArtist = artist;
 
             if (isPlaying) {
@@ -267,7 +315,7 @@ public class MediaPlaybackService extends Service {
         });
     }
 
-    private void updateMediaSessionAndNotification() {
+    private void updateMediaMetadataOnly() {
         Bitmap largeIcon = currentArtBitmap != null
                 ? currentArtBitmap
                 : BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
@@ -276,26 +324,41 @@ public class MediaPlaybackService extends Service {
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
                 .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
                 .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "MelodySphere");
+        if (currentDurationMs > 0) {
+            metaBuilder.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, currentDurationMs);
+        }
         if (largeIcon != null) {
             metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, largeIcon);
         }
         mediaSession.setMetadata(metaBuilder.build());
+    }
 
+    private void updatePlaybackStateOnly() {
         long actions = PlaybackStateCompat.ACTION_PLAY
                 | PlaybackStateCompat.ACTION_PAUSE
                 | PlaybackStateCompat.ACTION_PLAY_PAUSE
                 | PlaybackStateCompat.ACTION_SKIP_TO_NEXT
                 | PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
+                | PlaybackStateCompat.ACTION_SEEK_TO
                 | PlaybackStateCompat.ACTION_STOP;
 
         int state = isPlaying ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED;
         mediaSession.setPlaybackState(new PlaybackStateCompat.Builder()
                 .setActions(actions)
-                .setState(state, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1.0f)
+                .setState(state, currentPositionMs, isPlaying ? 1.0f : 0f)
                 .build());
         if (isPlaying && !mediaSession.isActive()) {
             mediaSession.setActive(true);
         }
+    }
+
+    private void updateMediaSessionAndNotification() {
+        Bitmap largeIcon = currentArtBitmap != null
+                ? currentArtBitmap
+                : BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
+
+        updateMediaMetadataOnly();
+        updatePlaybackStateOnly();
 
         Intent openAppIntent = new Intent(this, MainActivity.class);
         openAppIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -342,6 +405,14 @@ public class MediaPlaybackService extends Service {
     private PendingIntent buildActionIntent(String action, int requestCode) {
         Intent i = new Intent(this, MediaPlaybackService.class);
         i.setAction(action);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            return PendingIntent.getForegroundService(
+                    this,
+                    requestCode,
+                    i,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+        }
         return PendingIntent.getService(
                 this,
                 requestCode,

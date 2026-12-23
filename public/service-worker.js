@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v89-slowed-reverb-real-eq';
+const CACHE_NAME = 'melodysphere-v90-lockscreen-seekbar-controls';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

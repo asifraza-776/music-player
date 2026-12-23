@@ -1495,7 +1495,12 @@ export function PlayerProvider({ children }) {
       else if (action === 'pause' || action === 'stop') pauseMusic();
       else if (action === 'next') playNext(false);
       else if (action === 'prev') playPrevious();
-      else if (action === 'duck') {
+      else if (typeof action === 'string' && action.startsWith('seek:')) {
+        const ms = Number(action.slice(5));
+        if (Number.isFinite(ms) && ms >= 0) {
+          seekToTime(ms / 1000);
+        }
+      } else if (action === 'duck') {
         if (audioRef.current) {
           const baseVol = isMutedRef.current ? 0 : (volumeRef.current ?? 100) / 100;
           audioRef.current.volume = Math.max(0, Math.min(1, baseVol * 0.25));
@@ -1529,6 +1534,15 @@ export function PlayerProvider({ children }) {
           });
         } catch (e) {}
       }
+    }
+    if (window.MelodyAndroidMedia && currentTrack) {
+      try {
+        window.MelodyAndroidMedia.updateProgress?.(
+          Math.max(0, Math.floor((currentWholeSecond || 0) * 1000)),
+          Math.max(0, Math.floor((duration || 0) * 1000)),
+          Boolean(isPlaying)
+        );
+      } catch (e) {}
     }
   }, [currentTrack, isPlaying, playbackSource, duration, playbackRate, currentWholeSecond]);
 
