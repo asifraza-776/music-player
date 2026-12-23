@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -84,7 +85,18 @@ public class MediaPlaybackService extends Service {
         super.onCreate();
         createNotificationChannel();
 
-        mediaSession = new MediaSessionCompat(this, "MelodySphereMediaSession");
+        ComponentName mbrComponent = new ComponentName(this, MediaButtonReceiver.class);
+        Intent mediaButtonIntent = new Intent(Intent.ACTION_MEDIA_BUTTON);
+        mediaButtonIntent.setComponent(mbrComponent);
+        PendingIntent mbrPendingIntent = PendingIntent.getBroadcast(
+                this,
+                0,
+                mediaButtonIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        mediaSession = new MediaSessionCompat(this, "MelodySphereMediaSession", mbrComponent, mbrPendingIntent);
+        mediaSession.setMediaButtonReceiver(mbrPendingIntent);
         mediaSession.setFlags(
                 MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS
                         | MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
@@ -94,25 +106,31 @@ public class MediaPlaybackService extends Service {
             public boolean onMediaButtonEvent(Intent mediaButtonEvent) {
                 if (mediaButtonEvent != null) {
                     KeyEvent keyEvent = mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
-                    if (keyEvent != null && keyEvent.getAction() == KeyEvent.ACTION_DOWN && keyEvent.getRepeatCount() == 0) {
+                    if (keyEvent != null) {
                         int keyCode = keyEvent.getKeyCode();
-                        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || keyCode == KeyEvent.KEYCODE_HEADSETHOOK) {
-                            dispatchAction(isPlaying ? "pause" : "play");
-                            return true;
-                        } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) {
-                            dispatchAction("play");
-                            return true;
-                        } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE) {
-                            dispatchAction("pause");
-                            return true;
-                        } else if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
-                            dispatchAction("next");
-                            return true;
-                        } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
-                            dispatchAction("prev");
-                            return true;
-                        } else if (keyCode == KeyEvent.KEYCODE_MEDIA_STOP) {
-                            dispatchAction("stop");
+                        boolean isHandledKey = keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                                || keyCode == KeyEvent.KEYCODE_HEADSETHOOK
+                                || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY
+                                || keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE
+                                || keyCode == KeyEvent.KEYCODE_MEDIA_NEXT
+                                || keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                                || keyCode == KeyEvent.KEYCODE_MEDIA_STOP;
+                        if (isHandledKey) {
+                            if (keyEvent.getAction() == KeyEvent.ACTION_DOWN && keyEvent.getRepeatCount() == 0) {
+                                if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || keyCode == KeyEvent.KEYCODE_HEADSETHOOK) {
+                                    dispatchAction(isPlaying ? "pause" : "play");
+                                } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) {
+                                    dispatchAction("play");
+                                } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE) {
+                                    dispatchAction("pause");
+                                } else if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
+                                    dispatchAction("next");
+                                } else if (keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
+                                    dispatchAction("prev");
+                                } else if (keyCode == KeyEvent.KEYCODE_MEDIA_STOP) {
+                                    dispatchAction("stop");
+                                }
+                            }
                             return true;
                         }
                     }
@@ -275,6 +293,9 @@ public class MediaPlaybackService extends Service {
                 .setActions(actions)
                 .setState(state, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1.0f)
                 .build());
+        if (isPlaying && !mediaSession.isActive()) {
+            mediaSession.setActive(true);
+        }
 
         Intent openAppIntent = new Intent(this, MainActivity.class);
         openAppIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
