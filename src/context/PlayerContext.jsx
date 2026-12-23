@@ -7,12 +7,27 @@ import { getOfflineBlobUrl, isTrackOffline } from '../utils/offlineCache';
 const PlayerContext = createContext();
 
 const EQ_PRESETS = {
-  normal: { label: 'Normal', bass: 0, mid: 0, treble: 0 },
-  bass: { label: 'Bass Boost', bass: 7, mid: 0, treble: 1 },
-  vocal: { label: 'Vocal Clear', bass: -2, mid: 5, treble: 3 },
-  lofi: { label: 'Lo-Fi Warm', bass: 4, mid: 1, treble: -5 },
-  club: { label: 'Club / Party', bass: 6, mid: -1, treble: 5 },
+  normal: { label: 'Normal', bass: 0, mid: 0, treble: 0, reverb: 0 },
+  slowedReverb: { label: 'Slowed + Reverb', bass: 4, mid: 0, treble: -2, reverb: 0.48, speed: 0.85, preservePitch: false },
+  bass: { label: 'Bass Boost', bass: 7, mid: 0, treble: 1, reverb: 0 },
+  vocal: { label: 'Vocal Clear', bass: -2, mid: 5, treble: 3, reverb: 0.08 },
+  lofi: { label: 'Lo-Fi Warm', bass: 4, mid: 1, treble: -5, reverb: 0.22 },
+  club: { label: 'Club / Party', bass: 6, mid: -1, treble: 5, reverb: 0.14 },
 };
+
+function createReverbImpulse(ctx, durationSec = 2.4, decay = 2.5) {
+  const sampleRate = ctx.sampleRate || 44100;
+  const length = Math.floor(sampleRate * durationSec);
+  const impulse = ctx.createBuffer(2, length, sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const channelData = impulse.getChannelData(ch);
+    for (let i = 0; i < length; i++) {
+      const n = length - i;
+      channelData[i] = (Math.random() * 2 - 1) * Math.pow(n / length, decay);
+    }
+  }
+  return impulse;
+}
 
 function loadSavedHistory() {
   try {
@@ -144,7 +159,13 @@ export function PlayerProvider({ children }) {
 
   const setEqPreset = useCallback((preset) => {
     const clean = EQ_PRESETS[preset] ? preset : 'normal';
+    const prevPreset = eqPresetRef.current;
     setEqPresetState(clean);
+    if (clean === 'slowedReverb') {
+      setPlaybackRateState(EQ_PRESETS.slowedReverb.speed || 0.85);
+    } else if (prevPreset === 'slowedReverb' && playbackRateRef.current === (EQ_PRESETS.slowedReverb.speed || 0.85)) {
+      setPlaybackRateState(1);
+    }
     userApiFetch(
       '/api/user/profile',
       {
@@ -258,11 +279,24 @@ export function PlayerProvider({ children }) {
   useEffect(() => {
     eqPresetRef.current = eqPreset;
     localStorage.setItem('melodysphere_eq', eqPreset);
+    const cfg = EQ_PRESETS[eqPreset] || EQ_PRESETS.normal;
+    if (audioRef.current) {
+      const shouldPreserve = cfg.preservePitch !== false;
+      try {
+        audioRef.current.preservesPitch = shouldPreserve;
+        audioRef.current.mozPreservesPitch = shouldPreserve;
+        audioRef.current.webkitPreservesPitch = shouldPreserve;
+      } catch (e) {}
+    }
     if (eqFiltersRef.current) {
-      const cfg = EQ_PRESETS[eqPreset] || EQ_PRESETS.normal;
       eqFiltersRef.current.bass.gain.value = cfg.bass;
       eqFiltersRef.current.mid.gain.value = cfg.mid;
       eqFiltersRef.current.treble.gain.value = cfg.treble;
+      const rev = Math.max(0, Math.min(0.8, cfg.reverb || 0));
+      if (eqFiltersRef.current.dryGain && eqFiltersRef.current.wetGain) {
+        eqFiltersRef.current.dryGain.gain.value = 1 - rev * 0.45;
+        eqFiltersRef.current.wetGain.gain.value = rev;
+      }
     }
   }, [eqPreset]);
   useEffect(() => {
@@ -311,14 +345,35 @@ export function PlayerProvider({ children }) {
         mid.gain.value = cfg.mid;
         treble.gain.value = cfg.treble;
 
+        const convolver = ctx.createConvolver();
+        convolver.buffer = createReverbImpulse(ctx, 2.4, 2.5);
+        const dryGain = ctx.createGain();
+        const wetGain = ctx.createGain();
+        const rev = Math.max(0, Math.min(0.8, cfg.reverb || 0));
+        dryGain.gain.value = 1 - rev * 0.45;
+        wetGain.gain.value = rev;
+
         source.connect(bass);
         bass.connect(mid);
         mid.connect(treble);
-        treble.connect(analyser);
+        treble.connect(dryGain);
+        dryGain.connect(analyser);
+        treble.connect(convolver);
+        convolver.connect(wetGain);
+        wetGain.connect(analyser);
         analyser.connect(ctx.destination);
 
+        if (audioRef.current) {
+          const shouldPreserve = cfg.preservePitch !== false;
+          try {
+            audioRef.current.preservesPitch = shouldPreserve;
+            audioRef.current.mozPreservesPitch = shouldPreserve;
+            audioRef.current.webkitPreservesPitch = shouldPreserve;
+          } catch (e) {}
+        }
+
         audioCtxRef.current = ctx;
-        eqFiltersRef.current = { bass, mid, treble };
+        eqFiltersRef.current = { bass, mid, treble, dryGain, wetGain, convolver };
         analyserRef.current = analyser;
         analyserBufRef.current = new Uint8Array(analyser.frequencyBinCount);
         eqSourceInitRef.current = true;

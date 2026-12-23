@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v88-song-cards-indigo-glass';
+const CACHE_NAME = 'melodysphere-v89-slowed-reverb-real-eq';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

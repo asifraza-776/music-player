@@ -188,7 +188,7 @@ export default function NowPlayingModal() {
       ? 'MelodySphere YouTube HD'
       : 'MelodySphere HD 320kbps';
 
-  const speeds = [0.75, 1, 1.25, 1.5];
+  const speeds = [0.75, 0.85, 1, 1.25, 1.5];
 
   return (
     <div
