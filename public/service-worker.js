@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v87-fix-apk-audiofocus-autopause';
+const CACHE_NAME = 'melodysphere-v88-song-cards-indigo-glass';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
