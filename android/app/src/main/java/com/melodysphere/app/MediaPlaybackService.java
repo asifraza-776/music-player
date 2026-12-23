@@ -12,8 +12,6 @@ import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.IBinder;
@@ -62,10 +60,6 @@ public class MediaPlaybackService extends Service {
 
     private MediaSessionCompat mediaSession;
     private PowerManager.WakeLock wakeLock;
-    private AudioManager audioManager;
-    private AudioFocusRequest audioFocusRequest;
-    private boolean hasAudioFocus = false;
-    private boolean pausedByAudioFocus = false;
     private final ExecutorService artExecutor = Executors.newSingleThreadExecutor();
 
     private String currentTitle = "MelodySphere";
@@ -74,42 +68,10 @@ public class MediaPlaybackService extends Service {
     private Bitmap currentArtBitmap = null;
     private boolean isPlaying = false;
 
-    private final AudioManager.OnAudioFocusChangeListener audioFocusChangeListener = focusChange -> {
-        switch (focusChange) {
-            case AudioManager.AUDIOFOCUS_LOSS:
-                hasAudioFocus = false;
-                pausedByAudioFocus = false;
-                if (isPlaying) {
-                    dispatchAction("pause");
-                }
-                break;
-            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
-                if (isPlaying) {
-                    pausedByAudioFocus = true;
-                    dispatchAction("pause");
-                }
-                break;
-            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
-                if (isPlaying) {
-                    dispatchAction("duck");
-                }
-                break;
-            case AudioManager.AUDIOFOCUS_GAIN:
-                hasAudioFocus = true;
-                dispatchAction("unduck");
-                if (pausedByAudioFocus) {
-                    pausedByAudioFocus = false;
-                    dispatchAction("play");
-                }
-                break;
-        }
-    };
-
     private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
-                pausedByAudioFocus = false;
                 if (isPlaying) {
                     dispatchAction("pause");
                 }
@@ -121,8 +83,6 @@ public class MediaPlaybackService extends Service {
     public void onCreate() {
         super.onCreate();
         createNotificationChannel();
-
-        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
 
         mediaSession = new MediaSessionCompat(this, "MelodySphereMediaSession");
         mediaSession.setFlags(
@@ -183,7 +143,6 @@ public class MediaPlaybackService extends Service {
             @Override
             public void onStop() {
                 dispatchAction("stop");
-                abandonAudioFocus();
                 stopForeground(true);
                 stopSelf();
             }
@@ -234,7 +193,6 @@ public class MediaPlaybackService extends Service {
             return START_STICKY;
         } else if (ACTION_STOP_SERVICE.equals(action)) {
             releaseWakeLock();
-            abandonAudioFocus();
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
@@ -250,8 +208,6 @@ public class MediaPlaybackService extends Service {
             if (artist != null && !artist.isEmpty()) currentArtist = artist;
 
             if (isPlaying) {
-                pausedByAudioFocus = false;
-                requestAudioFocus();
                 acquireWakeLock();
             } else {
                 releaseWakeLock();
@@ -373,50 +329,6 @@ public class MediaPlaybackService extends Service {
         );
     }
 
-    private void requestAudioFocus() {
-        if (audioManager == null || hasAudioFocus) return;
-        try {
-            int result;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (audioFocusRequest == null) {
-                    AudioAttributes attrs = new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build();
-                    audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                            .setAudioAttributes(attrs)
-                            .setAcceptsDelayedFocusGain(true)
-                            .setOnAudioFocusChangeListener(audioFocusChangeListener)
-                            .build();
-                }
-                result = audioManager.requestAudioFocus(audioFocusRequest);
-            } else {
-                result = audioManager.requestAudioFocus(
-                        audioFocusChangeListener,
-                        AudioManager.STREAM_MUSIC,
-                        AudioManager.AUDIOFOCUS_GAIN
-                );
-            }
-            hasAudioFocus = (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
-        } catch (Exception ignored) {
-        }
-    }
-
-    private void abandonAudioFocus() {
-        if (audioManager == null || !hasAudioFocus) return;
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
-                audioManager.abandonAudioFocusRequest(audioFocusRequest);
-            } else {
-                audioManager.abandonAudioFocus(audioFocusChangeListener);
-            }
-        } catch (Exception ignored) {
-        } finally {
-            hasAudioFocus = false;
-            pausedByAudioFocus = false;
-        }
-    }
-
     private void acquireWakeLock() {
         try {
             if (wakeLock != null && !wakeLock.isHeld()) {
@@ -458,7 +370,6 @@ public class MediaPlaybackService extends Service {
             unregisterReceiver(noisyReceiver);
         } catch (Exception ignored) {
         }
-        abandonAudioFocus();
         releaseWakeLock();
         if (mediaSession != null) {
             mediaSession.setActive(false);

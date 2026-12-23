@@ -1475,7 +1475,10 @@ export function PlayerProvider({ children }) {
         } catch (e) {}
       }
     }
+  }, [currentTrack, isPlaying, playbackSource, duration, playbackRate, currentWholeSecond]);
 
+  // Sync Native Android Foreground Notification only on track or play/pause changes (not every second)
+  useEffect(() => {
     if (window.MelodyAndroidMedia) {
       try {
         if (!currentTrack) {
@@ -1490,7 +1493,7 @@ export function PlayerProvider({ children }) {
         }
       } catch (e) {}
     }
-  }, [currentTrack, isPlaying, playbackSource, duration, playbackRate, currentWholeSecond]);
+  }, [currentTrack, isPlaying]);
 
   // Background recovery & automatic position checkpointing on screen lock / app switch / pagehide
   useEffect(() => {

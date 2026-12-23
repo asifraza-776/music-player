@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v85-headphone-earbud-controls';
+const CACHE_NAME = 'melodysphere-v87-fix-apk-audiofocus-autopause';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
