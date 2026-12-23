@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v90-lockscreen-seekbar-controls';
+const CACHE_NAME = 'melodysphere-v91-theme-dynamic-song-cards';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

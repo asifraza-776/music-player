@@ -12,6 +12,11 @@
     --neon-gradient-alt: linear-gradient(135deg, #ff0844 0%, #ffb199 100%);
     --text-main: #ffffff;
     --text-muted: #a0a0b0;
+    --card-bg: linear-gradient(135deg, rgba(40, 48, 92, 0.72), rgba(24, 30, 62, 0.85));
+    --card-hover-bg: linear-gradient(135deg, rgba(52, 64, 120, 0.85), rgba(32, 40, 82, 0.92));
+    --card-border: rgba(0, 242, 254, 0.18);
+    --card-hover-border: rgba(0, 242, 254, 0.42);
+    --card-hover-shadow: rgba(0, 242, 254, 0.16);
 }
 
 html {
@@ -784,8 +789,8 @@ input:-webkit-autofill:active {
     justify-content: space-between;
     align-items: center;
     padding: 15px 20px;
-    background: linear-gradient(135deg, rgba(40, 48, 92, 0.72), rgba(24, 30, 62, 0.85));
-    border: 1px solid rgba(0, 242, 254, 0.18);
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
     border-radius: 20px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
@@ -794,9 +799,9 @@ input:-webkit-autofill:active {
 
 .track-item:hover {
     transform: translateX(8px);
-    background: linear-gradient(135deg, rgba(52, 64, 120, 0.85), rgba(32, 40, 82, 0.92));
-    border-color: rgba(0, 242, 254, 0.42);
-    box-shadow: 0 6px 22px rgba(0, 242, 254, 0.16), 0 4px 18px rgba(0, 0, 0, 0.35);
+    background: var(--card-hover-bg);
+    border-color: var(--card-hover-border);
+    box-shadow: 0 6px 22px var(--card-hover-shadow), 0 4px 18px rgba(0, 0, 0, 0.35);
 }
 
 .track-thumbnail-wrap {
@@ -5009,6 +5014,11 @@ body.player-active .toast-container {
     --neon-pink: #1ed760;
     --neon-gradient: linear-gradient(135deg, #1db954 0%, #1ed760 100%);
     --neon-gradient-alt: linear-gradient(135deg, #10b981 0%, #34d399 100%);
+    --card-bg: linear-gradient(135deg, rgba(22, 54, 36, 0.76), rgba(12, 32, 21, 0.88));
+    --card-hover-bg: linear-gradient(135deg, rgba(29, 74, 48, 0.88), rgba(16, 44, 28, 0.94));
+    --card-border: rgba(29, 185, 84, 0.24);
+    --card-hover-border: rgba(30, 215, 96, 0.5);
+    --card-hover-shadow: rgba(29, 185, 84, 0.2);
 }
 
 :root[data-theme="amoled"] {
@@ -5020,6 +5030,11 @@ body.player-active .toast-container {
     --neon-pink: #a855f7;
     --neon-gradient: linear-gradient(135deg, #38bdf8 0%, #818cf8 100%);
     --neon-gradient-alt: linear-gradient(135deg, #a855f7 0%, #ec4899 100%);
+    --card-bg: linear-gradient(135deg, rgba(22, 28, 44, 0.84), rgba(12, 15, 24, 0.94));
+    --card-hover-bg: linear-gradient(135deg, rgba(30, 40, 64, 0.92), rgba(16, 22, 36, 0.96));
+    --card-border: rgba(56, 189, 248, 0.22);
+    --card-hover-border: rgba(56, 189, 248, 0.48);
+    --card-hover-shadow: rgba(56, 189, 248, 0.18);
 }
 
 :root[data-theme="gold"] {
@@ -5030,6 +5045,11 @@ body.player-active .toast-container {
     --neon-pink: #f43f5e;
     --neon-gradient: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%);
     --neon-gradient-alt: linear-gradient(135deg, #f43f5e 0%, #fb923c 100%);
+    --card-bg: linear-gradient(135deg, rgba(64, 30, 48, 0.76), rgba(38, 18, 32, 0.88));
+    --card-hover-bg: linear-gradient(135deg, rgba(84, 38, 60, 0.88), rgba(50, 24, 42, 0.94));
+    --card-border: rgba(251, 191, 36, 0.24);
+    --card-hover-border: rgba(251, 191, 36, 0.5);
+    --card-hover-shadow: rgba(251, 191, 36, 0.18);
 }
 
 .theme-picker-wrap {
