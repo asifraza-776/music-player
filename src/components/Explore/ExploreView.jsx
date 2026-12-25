@@ -39,6 +39,7 @@ export default function ExploreView() {
     playbackSource,
     pauseMusic,
     resumeMusic,
+    prefetchTracks,
     recentlyPlayed,
     clearRecentlyPlayed,
   } = usePlayer();
@@ -99,6 +100,11 @@ export default function ExploreView() {
         setOstSongs(data.ostSongs || []);
         setAllPlaylists(data.playlists || []);
         setAllAlbums(data.albums || []);
+        prefetchTracks?.([
+          ...(data.popularSongs || []).slice(0, 4),
+          ...(data.reelsSongs || []).slice(0, 3),
+          ...(data.ostSongs || []).slice(0, 2),
+        ], 9);
         if (isRefresh) {
           showToast?.('Fresh Feed Loaded!', 'Rotated new trending tracks to the top', 'success');
         }

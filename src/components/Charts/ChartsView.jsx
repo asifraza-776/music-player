@@ -23,7 +23,7 @@ export default function ChartsView() {
   const songsSectionRef = useRef(null);
 
   const { setPendingArtistSearch, setCurrentView, openModal, showToast } = useUI();
-  const { playMusic, addToQueue, pauseMusic, resumeMusic, currentTrack, isPlaying } = usePlayer();
+  const { playMusic, addToQueue, pauseMusic, resumeMusic, prefetchTracks, currentTrack, isPlaying } = usePlayer();
   const { isTrackLiked, toggleTrackLike } = useLibrary();
 
   useEffect(() => {
@@ -56,6 +56,7 @@ export default function ChartsView() {
       const data = await res.json();
       if (data.success && Array.isArray(data.songs)) {
         setTopSongs(data.songs);
+        prefetchTracks?.(data.songs, 6);
         if (isRefresh) {
           showToast?.('Charts Refreshed!', `Loaded latest ${songRegion.toUpperCase()} Top 25`, 'success');
         }

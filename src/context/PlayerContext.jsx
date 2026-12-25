@@ -729,6 +729,28 @@ export function PlayerProvider({ children }) {
     return reqPromise;
   }, []);
 
+  const prefetchTracks = useCallback((items = [], limit = 6) => {
+    if (!Array.isArray(items) || items.length === 0) return;
+    const queue = items
+      .slice(0, limit)
+      .map((s) => ({
+        track: s?.title || s?.name || s?.track || '',
+        artist: s?.artist || '',
+        id: s?.id || '',
+      }))
+      .filter((s) => s.track);
+    if (queue.length === 0) return;
+
+    setTimeout(async () => {
+      for (let i = 0; i < queue.length; i += 2) {
+        const batch = queue.slice(i, i + 2);
+        await Promise.all(
+          batch.map((item) => resolveTrackStream(item.track, item.artist, item.id).catch(() => null))
+        );
+      }
+    }, 900);
+  }, [resolveTrackStream]);
+
   const scheduleNextTrackPrefetch = useCallback((queue, index) => {
     if (prefetchTimerRef.current) {
       clearTimeout(prefetchTimerRef.current);
@@ -1711,6 +1733,7 @@ export function PlayerProvider({ children }) {
         getVisualizerData,
         playMusic,
         playTrackByIndex,
+        prefetchTracks,
         pauseMusic,
         resumeMusic,
         togglePlay,

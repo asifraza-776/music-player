@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v94-yt-cued-watchdog-fix';
+const CACHE_NAME = 'melodysphere-v95-instant-tap-prefetch';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
