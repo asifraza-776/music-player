@@ -1568,6 +1568,20 @@ app.get("/api/saavn/search", async (req, res) => {
       }
     }
 
+    // 0.5 Instant curated YouTube fallback for OSTs with known verified embeddable IDs (0ms even on cold serverless)
+    if (requestedId) {
+      const curatedOstHit = curatedOstSongs.find((o) => o.id === requestedId && o.youtubeId);
+      if (curatedOstHit) {
+        return res.json({
+          success: false,
+          fallback: "youtube",
+          youtubeId: curatedOstHit.youtubeId,
+          alternateYoutubeIds: curatedOstHit.alternateYoutubeIds || [],
+          error: "Curated YouTube OST stream"
+        });
+      }
+    }
+
     let song = null;
 
     // 1. Check pre-cached raw song metadata from Explore / Charts / Search / Playlists (skips JioSaavn search completely)
@@ -3431,7 +3445,7 @@ const fallbackRecentSongs = [
 
 const curatedOstSongs = [
   { id: "1554984464", title: "Khuda Aur Mohabbat (Original Score)", artist: "Rahat Fateh Ali Khan & Nish Asher", album: "Khuda Aur Mohabbat (Original Score)", duration: "364", image: "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/77/7c/4d/777c4de6-df23-b412-10aa-ea9fcd79e811/859745934947_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
-  { id: "1599446744", title: "Aye Musht-E-Khaak (Original Score)", artist: "Yashal Shahid", album: "Aye Musht-E-Khaak (Original Score)", duration: "487", image: "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/73/34/aa/7334aa77-0a12-7a70-8fcc-75049247fa15/859752125697_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
+  { id: "1599446744", title: "Aye Musht-E-Khaak (Original Score)", artist: "Yashal Shahid", album: "Aye Musht-E-Khaak (Original Score)", duration: "487", image: "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/73/34/aa/7334aa77-0a12-7a70-8fcc-75049247fa15/859752125697_cover.jpg/600x600bb.jpg", category: "Drama OSTs", youtubeId: "Jz1rsxPXm3Q", alternateYoutubeIds: ["L69JcOyy2Gk", "vN81PriMksw", "ZC8AmrOfA5Y"] },
   { id: "1603983149", title: "Mere Humsafar (Original Score) [Female Version]", artist: "Yashal Shahid", album: "Mere Humsafar (Original Score)", duration: "351", image: "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/41/70/19/41701920-5ce2-22ca-9ce3-5870256c6866/859752774352_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
   { id: "1603982951", title: "Mere Humsafar (Original Score) [Male Version]", artist: "Amanat Ali & Zaheer Abbas", album: "Mere Humsafar (Original Score)", duration: "351", image: "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/9e/83/d9/9e83d980-f517-f290-bc22-e3d6b973a989/859752774284_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },
   { id: "1624015756", title: "Kaisi Teri Khudgharzi (Original Score)", artist: "Rahat Fateh Ali Khan & Sehar Gul Khan", album: "Kaisi Teri Khudgharzi (Original Score)", duration: "369", image: "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/c2/36/9e/c2369e39-f62a-1c68-391a-b64d1dcee80b/859762171448_cover.jpg/600x600bb.jpg", category: "Drama OSTs" },

@@ -566,7 +566,8 @@ export function PlayerProvider({ children }) {
           },
           onStateChange: (event) => {
             if (event.data === window.YT.PlayerState.PLAYING) {
-              if (ytWatchdogRef.current) {
+              const cur = ytPlayerRef.current?.getCurrentTime?.() || 0;
+              if (cur > 0.5 && ytWatchdogRef.current) {
                 clearTimeout(ytWatchdogRef.current);
                 ytWatchdogRef.current = null;
               }
@@ -981,7 +982,8 @@ export function PlayerProvider({ children }) {
         const tryNextYtOnStall = () => {
           if (playRequestIdRef.current !== reqId) return;
           const st = ytPlayerRef.current?.getPlayerState?.();
-          if (st === 1) return; // Already PLAYING
+          const cur = ytPlayerRef.current?.getCurrentTime?.() || 0;
+          if (st === 1 && cur > 0.5) return; // Truly playing and advancing past 0:00
           const nextAlt = ytFallbackQueueRef.current.shift();
           if (nextAlt && ytPlayerRef.current?.loadVideoById) {
             try {

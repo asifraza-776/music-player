@@ -409,8 +409,8 @@ export default function MusicPlayer() {
           </div>
         </div>
 
-        {/* Invisible YouTube Player iframe container */}
-        <div id="yt-player-wrapper" style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0, pointerEvents: 'none', zIndex: -1 }}>
+        {/* Offscreen YouTube Player iframe container (200x200 avoids browser 1px iframe throttling) */}
+        <div id="yt-player-wrapper" style={{ position: 'fixed', left: '-9999px', top: '-9999px', width: '200px', height: '200px', opacity: 0.01, pointerEvents: 'none', zIndex: -1 }}>
           <div id="youtubePlayer"></div>
         </div>
       </div>

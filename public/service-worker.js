@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v95-instant-tap-prefetch';
+const CACHE_NAME = 'melodysphere-v96-yt-000-stall-real-fix';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
