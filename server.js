@@ -1649,14 +1649,20 @@ app.get("/api/saavn/search", async (req, res) => {
     const encUrl = song ? (song.encrypted_media_url || song.more_info?.encrypted_media_url) : null;
 
     if (!song || !encUrl) {
-      // Resolve YouTube fallback inline so browser doesn't need a second HTTP round-trip
+      // Resolve YouTube fallback inline and cache for 12h so repeat & OST plays respond in <5ms
       const ytId = rawQuery ? await resolveFastYouTubeVideoId(rawQuery) : null;
-      return res.json({
+      const ytPayload = {
         success: false,
         fallback: "youtube",
         youtubeId: ytId || null,
         error: song ? "Audio stream not found" : "Song not found on JioSaavn"
-      });
+      };
+      if (ytId) {
+        const ytCacheExp = Date.now() + 12 * 60 * 60 * 1000;
+        if (idCacheKey) setBoundedCache(saavnResolvedCache, idCacheKey, { payload: ytPayload, expiresAt: ytCacheExp }, 1000);
+        if (normKey) setBoundedCache(saavnResolvedCache, `q:${normKey}`, { payload: ytPayload, expiresAt: ytCacheExp }, 1000);
+      }
+      return res.json(ytPayload);
     }
 
     // Generate Auth Token for direct 320kbps CDN URL
@@ -1694,6 +1700,37 @@ app.get("/api/saavn/search", async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+// Background pre-warm YouTube fallback IDs for curated Drama OSTs so first play is instant
+async function warmOstYoutubeCache() {
+  try {
+    if (!Array.isArray(curatedOstSongs) || curatedOstSongs.length === 0) return;
+    const now = Date.now();
+    const ytCacheExp = now + 12 * 60 * 60 * 1000;
+    for (let i = 0; i < curatedOstSongs.length; i += 3) {
+      const batch = curatedOstSongs.slice(i, i + 3);
+      await Promise.all(batch.map(async (ost) => {
+        const idKey = ost.id ? `id:${ost.id}` : '';
+        const normKey = `q:${ost.title}::${ost.artist || ''}`.toLowerCase().trim();
+        if ((idKey && saavnResolvedCache.get(idKey)?.expiresAt > now) || saavnResolvedCache.get(normKey)?.expiresAt > now) {
+          return;
+        }
+        const ytId = await resolveFastYouTubeVideoId(`${ost.title} ${ost.artist || ''}`.trim());
+        if (ytId) {
+          const ytPayload = {
+            success: false,
+            fallback: "youtube",
+            youtubeId: ytId,
+            error: "Song not found on JioSaavn"
+          };
+          if (idKey) setBoundedCache(saavnResolvedCache, idKey, { payload: ytPayload, expiresAt: ytCacheExp }, 1000);
+          setBoundedCache(saavnResolvedCache, normKey, { payload: ytPayload, expiresAt: ytCacheExp }, 1000);
+        }
+      }));
+    }
+  } catch (e) {}
+}
+setTimeout(warmOstYoutubeCache, 2500);
 
 // Multi-Source Lyrics Route (JioSaavn + LRCLIB Synced/Plain + Lyrics.ovh)
 app.get(["/api/saavn/lyrics", "/api/lyrics"], async (req, res) => {
