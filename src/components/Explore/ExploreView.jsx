@@ -162,7 +162,7 @@ export default function ExploreView() {
   const smartMix = getSmartMixConfig();
   const smartMixPool = smartMix.pool.filter((s) => s && s.title);
   const smartMixActiveIdx = currentTrack
-    ? smartMixPool.findIndex((s) => isTrackPlayingMatch(currentTrack, s.title, s.artist, s.id))
+    ? smartMixPool.findIndex((s) => isTrackPlayingMatch(currentTrack, { id: s.id, track: s.title, artist: s.artist }))
     : -1;
   const isSmartMixTrackActive = smartMixActiveIdx !== -1;
   const isSmartMixPlaying = isSmartMixTrackActive && isPlaying;
