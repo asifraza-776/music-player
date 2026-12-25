@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v92-smart-mix-collage-pause';
+const CACHE_NAME = 'melodysphere-v93-yt-backup-ids-playsinline';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

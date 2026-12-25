@@ -86,6 +86,7 @@ export function PlayerProvider({ children }) {
   const playbackRateRef = useRef(1);
   const ytPlayerRef = useRef(null);
   const ytReadyRef = useRef(false);
+  const ytFallbackQueueRef = useRef([]);
   const isChangingSongRef = useRef(false);
   const playRequestIdRef = useRef(0);
   const lastPrevTapRef = useRef(0);
@@ -546,11 +547,13 @@ export function PlayerProvider({ children }) {
         host: 'https://www.youtube-nocookie.com',
         playerVars: {
           autoplay: 1,
+          playsinline: 1,
           controls: 0,
           disablekb: 1,
           fs: 0,
           modestbranding: 1,
           rel: 0,
+          origin: typeof window !== 'undefined' ? window.location.origin : undefined,
         },
         events: {
           onReady: (event) => {
@@ -575,6 +578,14 @@ export function PlayerProvider({ children }) {
             }
           },
           onError: () => {
+            const nextAltId = ytFallbackQueueRef.current.shift();
+            if (nextAltId && ytPlayerRef.current?.loadVideoById) {
+              try {
+                ytPlayerRef.current.loadVideoById(nextAltId, 0);
+                setCurrentTrack((prev) => (prev ? { ...prev, youtubeId: nextAltId } : prev));
+                return;
+              } catch (e) {}
+            }
             setIsLoading(false);
             setIsPlaying(false);
           },
@@ -899,17 +910,22 @@ export function PlayerProvider({ children }) {
         }
       }
 
-      // 2. Fallback to YouTube (reuse inline youtubeId from /api/saavn/search when already resolved)
+      // 2. Fallback to YouTube (reuse inline youtubeId + alternate backup IDs from /api/saavn/search)
       if (playRequestIdRef.current !== reqId) return;
       let ytVideoId = searchData?.youtubeId || null;
+      let altYtIds = Array.isArray(searchData?.alternateYoutubeIds) ? [...searchData.alternateYoutubeIds] : [];
       if (!ytVideoId) {
         const ytRes = await fetch(`/api/yt/search?q=${encodeURIComponent(track + ' ' + artist)}`);
         if (playRequestIdRef.current !== reqId) return;
         const ytData = await ytRes.json();
         ytVideoId = ytData.videoId || null;
+        if (Array.isArray(ytData.alternateIds)) {
+          altYtIds = [...ytData.alternateIds];
+        }
       }
 
       if (ytVideoId && ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
+        ytFallbackQueueRef.current = altYtIds;
         setPlaybackSource('youtube');
         try {
           ytPlayerRef.current.setVolume?.(isMutedRef.current ? 0 : volumeRef.current);

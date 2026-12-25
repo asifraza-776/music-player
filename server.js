@@ -1506,29 +1506,38 @@ app.get("/api/radio/stations", async (req, res) => {
   }
 });
 
-// YouTube Search Proxy (prefers official audio/OST tracks over episodes/trailers)
-async function resolveFastYouTubeVideoId(query) {
+// YouTube Search Proxy (prefers official audio/OST tracks over episodes/trailers, returns backup IDs)
+async function resolveFastYouTubeCandidates(query, limit = 4) {
   const cleanQ = (query || "").trim().toLowerCase();
-  if (!cleanQ) return null;
+  if (!cleanQ) return { videoId: null, alternateIds: [] };
   const cached = ytResolveCache.get(cleanQ);
   if (cached && cached.expiresAt > Date.now()) {
-    return cached.videoId;
+    return { videoId: cached.videoId, alternateIds: cached.alternateIds || [] };
   }
-  const tracks = await searchYouTubeTracks(query, 2);
-  const videoId = tracks[0]?.id ? tracks[0].id.replace(/^yt_/, '') : null;
+  const tracks = await searchYouTubeTracks(query, limit);
+  const ids = tracks
+    .map((t) => (t?.id ? String(t.id).replace(/^yt_/, '') : ''))
+    .filter(Boolean);
+  const videoId = ids[0] || null;
+  const alternateIds = ids.slice(1);
   if (videoId) {
-    setBoundedCache(ytResolveCache, cleanQ, { videoId, expiresAt: Date.now() + 30 * 60 * 1000 }, 500);
+    setBoundedCache(ytResolveCache, cleanQ, { videoId, alternateIds, expiresAt: Date.now() + 30 * 60 * 1000 }, 500);
   }
-  return videoId;
+  return { videoId, alternateIds };
+}
+
+async function resolveFastYouTubeVideoId(query) {
+  const res = await resolveFastYouTubeCandidates(query, 4);
+  return res.videoId;
 }
 
 app.get("/api/yt/search", async (req, res) => {
   try {
     const query = (req.query.q || "").trim();
     if (!query) return res.status(400).json({ error: "Missing query" });
-    const videoId = await resolveFastYouTubeVideoId(query);
+    const { videoId, alternateIds } = await resolveFastYouTubeCandidates(query, 4);
     if (videoId) {
-      res.json({ success: true, videoId, url: `https://www.youtube.com/watch?v=${videoId}` });
+      res.json({ success: true, videoId, alternateIds, url: `https://www.youtube.com/watch?v=${videoId}` });
     } else {
       res.json({ success: false, error: "No video found" });
     }
@@ -1656,12 +1665,14 @@ app.get("/api/saavn/search", async (req, res) => {
     const encUrl = song ? (song.encrypted_media_url || song.more_info?.encrypted_media_url) : null;
 
     if (!song || !encUrl) {
-      // Resolve YouTube fallback inline and cache for 12h so repeat & OST plays respond in <5ms
-      const ytId = rawQuery ? await resolveFastYouTubeVideoId(rawQuery) : null;
+      // Resolve YouTube fallback inline with backup IDs and cache for 12h
+      const ytRes = rawQuery ? await resolveFastYouTubeCandidates(rawQuery, 4) : { videoId: null, alternateIds: [] };
+      const ytId = ytRes.videoId;
       const ytPayload = {
         success: false,
         fallback: "youtube",
         youtubeId: ytId || null,
+        alternateYoutubeIds: ytRes.alternateIds || [],
         error: song ? "Audio stream not found" : "Song not found on JioSaavn"
       };
       if (ytId) {
@@ -1678,8 +1689,14 @@ app.get("/api/saavn/search", async (req, res) => {
     const tokenData = await tokenRes.json();
 
     if (!tokenData.auth_url) {
-      const ytId = rawQuery ? await resolveFastYouTubeVideoId(rawQuery) : null;
-      return res.json({ success: false, fallback: "youtube", youtubeId: ytId || null, error: "Failed to generate stream URL" });
+      const ytRes = rawQuery ? await resolveFastYouTubeCandidates(rawQuery, 4) : { videoId: null, alternateIds: [] };
+      return res.json({
+        success: false,
+        fallback: "youtube",
+        youtubeId: ytRes.videoId || null,
+        alternateYoutubeIds: ytRes.alternateIds || [],
+        error: "Failed to generate stream URL"
+      });
     }
 
     // High resolution album/track artwork
@@ -1722,12 +1739,13 @@ async function warmOstYoutubeCache() {
         if ((idKey && saavnResolvedCache.get(idKey)?.expiresAt > now) || saavnResolvedCache.get(normKey)?.expiresAt > now) {
           return;
         }
-        const ytId = await resolveFastYouTubeVideoId(`${ost.title} ${ost.artist || ''}`.trim());
-        if (ytId) {
+        const ytRes = await resolveFastYouTubeCandidates(`${ost.title} ${ost.artist || ''}`.trim(), 4);
+        if (ytRes.videoId) {
           const ytPayload = {
             success: false,
             fallback: "youtube",
-            youtubeId: ytId,
+            youtubeId: ytRes.videoId,
+            alternateYoutubeIds: ytRes.alternateIds || [],
             error: "Song not found on JioSaavn"
           };
           if (idKey) setBoundedCache(saavnResolvedCache, idKey, { payload: ytPayload, expiresAt: ytCacheExp }, 1000);
