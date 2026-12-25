@@ -1591,7 +1591,7 @@ app.get("/api/saavn/search", async (req, res) => {
       const reqTitleNorm = normTrackTitle(requestedTitle);
       const reqTitleWords = fuzzyTrackKey(requestedTitle).split(' ').filter((w) => w.length >= 3);
 
-      const pickRelevantSong = (items) => {
+      const pickRelevantSong = (items, requireArtist = true) => {
         const ranked = rankSaavnTracks(items, rawQuery);
         const relevant = ranked.filter((s) => {
           const sTitle = decodeHtml(s.song || s.title || '');
@@ -1606,10 +1606,15 @@ app.get("/api/saavn/search", async (req, res) => {
             if (matchedTitleWords < 2 && !candTitleKey.includes(fuzzyTrackKey(reqTitleNorm))) return false;
           }
 
-          if (artistWords.length > 0) {
+          if (requireArtist && artistWords.length > 0) {
             const saavnArtistKey = fuzzyTrackKey(singers);
             const artistMatched = artistWords.some((aw) => saavnArtistKey.includes(aw));
             if (!artistMatched) return false;
+          } else if (!requireArtist) {
+            // Relaxed title-only rescue: still skip karaoke/instrumental/ringtone unless user asked for it
+            if (/\b(karaoke|instrumental|ringtone|8d audio|bgm)\b/i.test(sTitle) && !/\b(karaoke|instrumental|ringtone|8d|bgm)\b/i.test(rawQuery)) {
+              return false;
+            }
           }
           return true;
         });
@@ -1639,10 +1644,12 @@ app.get("/api/saavn/search", async (req, res) => {
       }
       song = pickRelevantSong(Array.from(mergedMap.values()));
 
-      // Secondary title-only rescue only when wave 1 found zero playable hits
-      if (!song && cleanTitle && cleanTitle.toLowerCase() !== cleanQuery.toLowerCase()) {
-        const rescue = await fetchSaavnRawTracks(cleanTitle, 10);
-        song = pickRelevantSong(rescue);
+      // Secondary title-only rescue (first strict artist, then relaxed title-match) to maximize ad-free JioSaavn playback
+      if (!song && cleanTitle) {
+        const rescue = cleanTitle.toLowerCase() !== cleanQuery.toLowerCase()
+          ? await fetchSaavnRawTracks(cleanTitle, 10)
+          : Array.from(mergedMap.values());
+        song = pickRelevantSong(rescue, true) || pickRelevantSong(rescue, false);
       }
     }
 
