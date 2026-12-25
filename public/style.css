@@ -6021,6 +6021,64 @@ body.player-active .modal-overlay.lyrics-party-overlay,
     backdrop-filter: blur(12px);
 }
 
+.smart-mix-hero-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+    flex: 1;
+}
+
+.smart-mix-cover-stack {
+    position: relative;
+    width: 82px;
+    height: 82px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    overflow: hidden;
+    cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: 0 -4px 0 -1px rgba(255, 255, 255, 0.18), 0 -7px 0 -3px rgba(255, 255, 255, 0.1), 0 8px 20px rgba(0, 0, 0, 0.45);
+    transition: transform 0.22s ease;
+}
+
+.smart-mix-cover-stack:hover {
+    transform: scale(1.04);
+}
+
+.smart-mix-cover-grid {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+}
+
+.smart-mix-cover-grid img,
+.smart-mix-cover-single {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.smart-mix-cover-tag {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(8, 10, 20, 0.82);
+    color: #fff;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    backdrop-filter: blur(6px);
+}
+
 .smart-mix-badge {
     display: inline-flex;
     align-items: center;
@@ -6273,6 +6331,16 @@ body.player-active .modal-overlay.lyrics-party-overlay,
         align-items: flex-start;
         padding: 15px;
         gap: 12px;
+    }
+
+    .smart-mix-hero-left {
+        gap: 12px;
+        width: 100%;
+    }
+
+    .smart-mix-cover-stack {
+        width: 64px;
+        height: 64px;
     }
 
     .smart-mix-title {

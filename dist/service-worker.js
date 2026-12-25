@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v91-theme-dynamic-song-cards';
+const CACHE_NAME = 'melodysphere-v92-smart-mix-collage-pause';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

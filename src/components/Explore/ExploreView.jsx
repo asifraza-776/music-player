@@ -160,10 +160,36 @@ export default function ExploreView() {
   };
 
   const smartMix = getSmartMixConfig();
+  const smartMixPool = smartMix.pool.filter((s) => s && s.title);
+  const smartMixActiveIdx = currentTrack
+    ? smartMixPool.findIndex((s) => isTrackPlayingMatch(currentTrack, s.title, s.artist, s.id))
+    : -1;
+  const isSmartMixTrackActive = smartMixActiveIdx !== -1;
+  const isSmartMixPlaying = isSmartMixTrackActive && isPlaying;
+
+  const smartMixCovers = [];
+  const seenMixCover = new Set();
+  for (const s of smartMixPool) {
+    if (s.image && !seenMixCover.has(s.image)) {
+      seenMixCover.add(s.image);
+      smartMixCovers.push(s.image);
+      if (smartMixCovers.length === 4) break;
+    }
+  }
+
   const handlePlaySmartMix = (shuffleFirst = false) => {
-    const rawPool = smartMix.pool.filter((s) => s && s.title);
-    if (rawPool.length === 0) return;
-    const list = shuffleFirst ? [...rawPool].sort(() => Math.random() - 0.5) : rawPool;
+    if (smartMixPool.length === 0) return;
+    if (!shuffleFirst) {
+      if (isSmartMixPlaying) {
+        pauseMusic();
+        return;
+      }
+      if (isSmartMixTrackActive) {
+        resumeMusic();
+        return;
+      }
+    }
+    const list = shuffleFirst ? [...smartMixPool].sort(() => Math.random() - 0.5) : smartMixPool;
     const queue = list.map((s) => ({ track: s.title, artist: s.artist, image: s.image || '', id: s.id || '' }));
     playMusic(queue[0].track, queue[0].artist, queue[0].image, queue, 0);
   };
@@ -473,18 +499,49 @@ export default function ExploreView() {
       ) : (
         <>
           {/* Time-of-Day Smart Mix Hero Card */}
-          {activeCategory === 'All' && smartMix.pool.length > 0 && (
+          {activeCategory === 'All' && smartMixPool.length > 0 && (
             <div className="smart-mix-banner" style={{ background: smartMix.gradient }}>
-              <div className="smart-mix-left">
-                <div className="smart-mix-badge">
-                  <i className={`fas ${smartMix.icon}`}></i> SMART MIX FOR NOW
+              <div className="smart-mix-hero-left">
+                <div
+                  className="smart-mix-cover-stack"
+                  onClick={() => handlePlaySmartMix(false)}
+                  title={isSmartMixPlaying ? 'Pause Mix' : 'Play Mix'}
+                >
+                  {isSmartMixTrackActive && currentTrack?.image ? (
+                    <img src={currentTrack.image} alt={smartMix.title} className="smart-mix-cover-single" />
+                  ) : smartMixCovers.length >= 4 ? (
+                    <div className="smart-mix-cover-grid">
+                      {smartMixCovers.slice(0, 4).map((imgUrl, i) => (
+                        <img key={i} src={imgUrl} alt="" />
+                      ))}
+                    </div>
+                  ) : (
+                    <img
+                      src={smartMixCovers[0] || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60'}
+                      alt={smartMix.title}
+                      className="smart-mix-cover-single"
+                    />
+                  )}
+                  <span className="smart-mix-cover-tag">
+                    <i className="fas fa-layer-group"></i> Mix
+                  </span>
                 </div>
-                <h3 className="smart-mix-title">{smartMix.title}</h3>
-                <p className="smart-mix-sub">{smartMix.subtitle}</p>
+                <div className="smart-mix-left">
+                  <div className="smart-mix-badge">
+                    <i className={`fas ${smartMix.icon}`}></i> SMART MIX FOR NOW
+                  </div>
+                  <h3 className="smart-mix-title">{smartMix.title}</h3>
+                  <p className="smart-mix-sub">{smartMix.subtitle}</p>
+                </div>
               </div>
               <div className="smart-mix-actions">
-                <button type="button" className="smart-mix-play-btn" onClick={() => handlePlaySmartMix(false)}>
-                  <i className="fas fa-play"></i> Play Mix
+                <button
+                  type="button"
+                  className={`smart-mix-play-btn ${isSmartMixPlaying ? 'is-playing' : ''}`}
+                  onClick={() => handlePlaySmartMix(false)}
+                >
+                  <i className={`fas ${isSmartMixPlaying ? 'fa-pause' : 'fa-play'}`}></i>{' '}
+                  {isSmartMixPlaying ? 'Pause Mix' : isSmartMixTrackActive ? 'Resume Mix' : 'Play Mix'}
                 </button>
                 <button type="button" className="mini-action-btn" onClick={() => handlePlaySmartMix(true)}>
                   <i className="fas fa-random"></i> Shuffle
