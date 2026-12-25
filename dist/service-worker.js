@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v96-yt-000-stall-real-fix';
+const CACHE_NAME = 'melodysphere-v97-yt-inviewport-ready-fix';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

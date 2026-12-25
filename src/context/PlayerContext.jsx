@@ -88,6 +88,7 @@ export function PlayerProvider({ children }) {
   const ytReadyRef = useRef(false);
   const ytFallbackQueueRef = useRef([]);
   const ytWatchdogRef = useRef(null);
+  const pendingYtLoadRef = useRef(null);
   const isChangingSongRef = useRef(false);
   const playRequestIdRef = useRef(0);
   const lastPrevTapRef = useRef(0);
@@ -540,15 +541,16 @@ export function PlayerProvider({ children }) {
     audio.addEventListener('ended', handleEnded);
     audio.addEventListener('error', handleError);
 
-    // Initialize YouTube IFrame API (Privacy-Enhanced nocookie host minimizes tracker logs)
+    // Initialize YouTube IFrame API
     window.onYouTubeIframeAPIReady = () => {
       ytPlayerRef.current = new window.YT.Player('youtubePlayer', {
-        height: '1',
-        width: '1',
-        host: 'https://www.youtube-nocookie.com',
+        height: '2',
+        width: '2',
+        host: 'https://www.youtube.com',
         playerVars: {
           autoplay: 1,
           playsinline: 1,
+          enablejsapi: 1,
           controls: 0,
           disablekb: 1,
           fs: 0,
@@ -562,6 +564,12 @@ export function PlayerProvider({ children }) {
             try {
               const targetVol = isMutedRef.current ? 0 : volumeRef.current;
               event.target.setVolume(targetVol);
+              if (pendingYtLoadRef.current) {
+                const { videoId, startSec } = pendingYtLoadRef.current;
+                pendingYtLoadRef.current = null;
+                event.target.loadVideoById(videoId, startSec);
+                event.target.playVideo?.();
+              }
             } catch (e) {}
           },
           onStateChange: (event) => {
@@ -956,20 +964,25 @@ export function PlayerProvider({ children }) {
         }
       }
 
-      if (ytVideoId && ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
+      if (ytVideoId && ytPlayerRef.current) {
         if (ytWatchdogRef.current) {
           clearTimeout(ytWatchdogRef.current);
           ytWatchdogRef.current = null;
         }
         ytFallbackQueueRef.current = altYtIds;
         setPlaybackSource('youtube');
-        try {
-          ytPlayerRef.current.setVolume?.(isMutedRef.current ? 0 : volumeRef.current);
-        } catch (e) {}
-        ytPlayerRef.current.loadVideoById(ytVideoId, resumeAt > 2 ? Math.floor(resumeAt) : 0);
-        try {
-          ytPlayerRef.current.playVideo?.();
-        } catch (e) {}
+        const startSec = resumeAt > 2 ? Math.floor(resumeAt) : 0;
+        if (ytReadyRef.current && ytPlayerRef.current.loadVideoById) {
+          try {
+            ytPlayerRef.current.setVolume?.(isMutedRef.current ? 0 : volumeRef.current);
+          } catch (e) {}
+          ytPlayerRef.current.loadVideoById(ytVideoId, startSec);
+          try {
+            ytPlayerRef.current.playVideo?.();
+          } catch (e) {}
+        } else {
+          pendingYtLoadRef.current = { videoId: ytVideoId, startSec };
+        }
         setCurrentTrack((prev) => ({
           ...prev,
           track,
