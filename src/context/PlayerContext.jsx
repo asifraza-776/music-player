@@ -87,6 +87,7 @@ export function PlayerProvider({ children }) {
   const ytPlayerRef = useRef(null);
   const ytReadyRef = useRef(false);
   const ytFallbackQueueRef = useRef([]);
+  const ytWatchdogRef = useRef(null);
   const isChangingSongRef = useRef(false);
   const playRequestIdRef = useRef(0);
   const lastPrevTapRef = useRef(0);
@@ -565,11 +566,19 @@ export function PlayerProvider({ children }) {
           },
           onStateChange: (event) => {
             if (event.data === window.YT.PlayerState.PLAYING) {
+              if (ytWatchdogRef.current) {
+                clearTimeout(ytWatchdogRef.current);
+                ytWatchdogRef.current = null;
+              }
               setIsPlaying(true);
               setIsLoading(false);
               try {
                 const dur = ytPlayerRef.current?.getDuration?.();
                 if (dur && !isNaN(dur)) setDuration(dur);
+              } catch (e) {}
+            } else if (event.data === window.YT.PlayerState.CUED) {
+              try {
+                event.target.playVideo();
               } catch (e) {}
             } else if (event.data === window.YT.PlayerState.PAUSED) {
               setIsPlaying(false);
@@ -925,13 +934,19 @@ export function PlayerProvider({ children }) {
       }
 
       if (ytVideoId && ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
+        if (ytWatchdogRef.current) {
+          clearTimeout(ytWatchdogRef.current);
+          ytWatchdogRef.current = null;
+        }
         ytFallbackQueueRef.current = altYtIds;
         setPlaybackSource('youtube');
         try {
           ytPlayerRef.current.setVolume?.(isMutedRef.current ? 0 : volumeRef.current);
         } catch (e) {}
         ytPlayerRef.current.loadVideoById(ytVideoId, resumeAt > 2 ? Math.floor(resumeAt) : 0);
-        setIsPlaying(true);
+        try {
+          ytPlayerRef.current.playVideo?.();
+        } catch (e) {}
         setCurrentTrack((prev) => ({
           ...prev,
           track,
@@ -941,6 +956,24 @@ export function PlayerProvider({ children }) {
           streamUrl: null,
           youtubeId: ytVideoId,
         }));
+        const tryNextYtOnStall = () => {
+          if (playRequestIdRef.current !== reqId) return;
+          const st = ytPlayerRef.current?.getPlayerState?.();
+          if (st === 1) return; // Already PLAYING
+          const nextAlt = ytFallbackQueueRef.current.shift();
+          if (nextAlt && ytPlayerRef.current?.loadVideoById) {
+            try {
+              ytPlayerRef.current.loadVideoById(nextAlt, 0);
+              ytPlayerRef.current.playVideo?.();
+              setCurrentTrack((prev) => (prev ? { ...prev, youtubeId: nextAlt } : prev));
+              ytWatchdogRef.current = setTimeout(tryNextYtOnStall, 4500);
+              return;
+            } catch (e) {}
+          }
+          setIsLoading(false);
+          setIsPlaying(false);
+        };
+        ytWatchdogRef.current = setTimeout(tryNextYtOnStall, 4500);
         scheduleNextTrackPrefetch(queue || playlistQueueRef.current, targetIdx);
       } else {
         console.warn('Could not play track from either JioSaavn or YouTube');

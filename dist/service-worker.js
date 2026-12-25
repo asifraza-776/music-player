@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v93-yt-backup-ids-playsinline';
+const CACHE_NAME = 'melodysphere-v94-yt-cued-watchdog-fix';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
