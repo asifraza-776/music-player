@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v100-live-network-speed-meter';
+const CACHE_NAME = 'melodysphere-v101-netmeter-mobile-fit-fix';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

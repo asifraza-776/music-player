@@ -14,10 +14,12 @@ function readConnectionInfo() {
 function classifyNetwork({ online, downlink, effectiveType, pingMs, isBufferingSlow }) {
   if (!online || pingMs === -1) return 'offline';
   if (isBufferingSlow) return 'slow';
-  if (effectiveType === 'slow-2g' || effectiveType === '2g') return 'slow';
-  if (effectiveType === '3g' && (downlink === null || downlink < 1.5)) return 'slow';
-  if (typeof downlink === 'number' && downlink < 1.2) return 'slow';
   if (typeof pingMs === 'number' && pingMs > 600) return 'slow';
+  // Only flag navigator.connection slow estimate when ping isn't clearly fast (< 150ms)
+  const pingNotFast = pingMs === null || pingMs > 150;
+  if (pingNotFast && (effectiveType === 'slow-2g' || effectiveType === '2g')) return 'slow';
+  if (pingNotFast && effectiveType === '3g' && (downlink === null || downlink < 1.5)) return 'slow';
+  if (pingNotFast && typeof downlink === 'number' && downlink < 1.2) return 'slow';
   return 'good';
 }
 
@@ -139,7 +141,7 @@ export default function NetworkMeter() {
   if (status === 'offline') {
     desktopLabel = 'Offline';
     mobileLabel = 'Off';
-  } else if (downlink !== null) {
+  } else if (downlink !== null && !(status === 'good' && downlink < 1.2)) {
     const cleanMbps = downlink >= 10 ? Math.round(downlink) : Number(downlink.toFixed(1));
     const prefix = status === 'slow' ? 'Slow • ' : effectiveType ? `${effectiveType.toUpperCase()} • ` : '';
     desktopLabel = `${prefix}${cleanMbps} Mbps`;

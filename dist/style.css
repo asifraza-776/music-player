@@ -2512,14 +2512,14 @@ input[type="range"].custom-slider::-moz-range-thumb {
     .header-actions-group {
         display: flex !important;
         align-items: center !important;
-        gap: 6px !important;
+        gap: 4px !important;
         margin-left: auto !important;
         flex-shrink: 0 !important;
         max-width: 100% !important;
     }
 
     .logo {
-        font-size: 17.5px !important;
+        font-size: 16px !important;
         text-align: left !important;
         letter-spacing: -0.5px !important;
         white-space: nowrap !important;
@@ -2527,17 +2527,17 @@ input[type="range"].custom-slider::-moz-range-thumb {
     }
 
     .logo i {
-        font-size: 16px !important;
-        margin-right: 5px !important;
+        font-size: 14px !important;
+        margin-right: 4px !important;
     }
 
     .pwa-header-btn {
-        padding: 4px 8px !important;
-        font-size: 11px !important;
+        padding: 4px 7px !important;
+        font-size: 10.5px !important;
         border-radius: 20px !important;
-        gap: 4px !important;
+        gap: 3px !important;
         margin-left: 0 !important;
-        height: 28px !important;
+        height: 26px !important;
         white-space: nowrap !important;
         flex-shrink: 0 !important;
     }
@@ -2547,20 +2547,20 @@ input[type="range"].custom-slider::-moz-range-thumb {
     }
 
     .header-theme-btn {
-        width: 30px !important;
+        width: 26px !important;
         padding: 0 !important;
         justify-content: center !important;
     }
 
     .header-auth-btn {
-        max-width: 104px !important;
+        max-width: 82px !important;
     }
 
     .header-auth-name {
         overflow: hidden !important;
         text-overflow: ellipsis !important;
         white-space: nowrap !important;
-        max-width: 72px !important;
+        max-width: 54px !important;
         display: inline-block !important;
     }
 
@@ -2570,12 +2570,12 @@ input[type="range"].custom-slider::-moz-range-thumb {
 
     .net-speed-text-mobile {
         display: inline !important;
-        font-size: 10.5px !important;
+        font-size: 10px !important;
         font-weight: 700 !important;
     }
 
     .net-speed-pill {
-        padding: 4px 7px !important;
+        padding: 4px 6px !important;
         gap: 4px !important;
     }
 
