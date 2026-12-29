@@ -1,118 +1,131 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useUI } from '../context/UIContext';
 
-function readConnectionInfo() {
-  if (typeof navigator === 'undefined') return { online: true, downlink: null, effectiveType: '' };
-  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-  return {
-    online: navigator.onLine !== false,
-    downlink: typeof conn?.downlink === 'number' && conn.downlink > 0 ? conn.downlink : null,
-    effectiveType: String(conn?.effectiveType || '').toLowerCase(),
-  };
-}
-
-function classifyNetwork({ online, downlink, effectiveType, pingMs, isBufferingSlow }) {
+function classifyNetwork({ online, kbps, pingMs, isBufferingSlow }) {
   if (!online || pingMs === -1) return 'offline';
   if (isBufferingSlow) return 'slow';
-  if (typeof pingMs === 'number' && pingMs > 600) return 'slow';
-  // Only flag navigator.connection slow estimate when ping isn't clearly fast (< 150ms)
-  const pingNotFast = pingMs === null || pingMs > 150;
-  if (pingNotFast && (effectiveType === 'slow-2g' || effectiveType === '2g')) return 'slow';
-  if (pingNotFast && effectiveType === '3g' && (downlink === null || downlink < 1.5)) return 'slow';
-  if (pingNotFast && typeof downlink === 'number' && downlink < 1.2) return 'slow';
+  if (typeof kbps === 'number' && kbps < 120) return 'slow';
+  if (typeof pingMs === 'number' && pingMs > 700) return 'slow';
   return 'good';
+}
+
+function formatKbpsDesktop(kbps) {
+  if (typeof kbps !== 'number' || kbps <= 0) return 'Checking...';
+  if (kbps > 9999) return '9999+ KB/s';
+  return `${kbps} KB/s`;
+}
+
+function formatKbpsMobile(kbps) {
+  if (typeof kbps !== 'number' || kbps <= 0) return '...';
+  if (kbps > 9999) return '9.9K+';
+  return `${kbps}KB`;
 }
 
 export default function NetworkMeter() {
   const { showToast } = useUI();
-  const [netState, setNetState] = useState(() => {
-    const info = readConnectionInfo();
-    return { ...info, pingMs: null, isBufferingSlow: false };
-  });
+  const [netState, setNetState] = useState(() => ({
+    online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+    kbps: null,
+    pingMs: null,
+    isBufferingSlow: false,
+  }));
   const lastSlowToastRef = useRef(0);
+  const inFlightRef = useRef(false);
 
-  const measurePing = useCallback(async (manual = false) => {
-    const info = readConnectionInfo();
-    if (!info.online) {
-      setNetState((prev) => ({ ...prev, ...info, pingMs: -1 }));
+  const measureRealSpeed = useCallback(async (manual = false) => {
+    const isOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
+    if (!isOnline) {
+      setNetState((prev) => ({ ...prev, online: false, kbps: 0, pingMs: -1 }));
       if (manual) {
         showToast?.('No Internet Connection', 'Only offline-saved songs can play right now', 'error');
       }
       return;
     }
+    if (inFlightRef.current && !manual) return;
+    inFlightRef.current = true;
 
-    const t0 = performance.now();
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutId = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
+    const timeoutId = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
     try {
-      const res = await fetch(`/api/ping?_t=${Date.now()}`, {
+      // 1. Measure real server ping latency
+      const tPing0 = performance.now();
+      const pingRes = await fetch(`/api/ping?_t=${Date.now()}`, {
         cache: 'no-store',
         signal: ctrl?.signal,
       });
+      const pingMs = pingRes.ok ? Math.max(1, Math.round(performance.now() - tPing0)) : -1;
+
+      // 2. Measure real 48 KB uncompressible download throughput in KB/s
+      const tDl0 = performance.now();
+      const dlRes = await fetch(`/api/speedtest?_t=${Date.now()}`, {
+        cache: 'no-store',
+        signal: ctrl?.signal,
+      });
+      const buf = await dlRes.arrayBuffer();
       if (timeoutId) clearTimeout(timeoutId);
-      const ms = Math.max(1, Math.round(performance.now() - t0));
-      const nextInfo = readConnectionInfo();
-      const nextPing = res.ok ? ms : -1;
-      setNetState((prev) => ({ ...prev, ...nextInfo, pingMs: nextPing, isBufferingSlow: false }));
+
+      const dlSec = Math.max(0.004, (performance.now() - tDl0) / 1000);
+      const bytes = buf.byteLength || 49152;
+      const kbps = Math.max(1, Math.round(bytes / 1024 / dlSec));
+
+      setNetState({
+        online: true,
+        kbps,
+        pingMs,
+        isBufferingSlow: false,
+      });
 
       if (manual) {
-        const status = classifyNetwork({ ...nextInfo, pingMs: nextPing, isBufferingSlow: false });
-        const speedStr = nextInfo.downlink ? `${nextInfo.downlink.toFixed(1)} Mbps` : `${ms}ms ping`;
-        const typeStr = nextInfo.effectiveType ? `${nextInfo.effectiveType.toUpperCase()} • ` : '';
-        if (status === 'offline') {
-          showToast?.('Network Offline', 'Check your Wi-Fi or mobile data', 'error');
-        } else if (status === 'slow') {
-          showToast?.('Slow Network Detected', `${typeStr}${speedStr} (${ms}ms) — audio may buffer`, 'warning');
+        const status = classifyNetwork({ online: true, kbps, pingMs, isBufferingSlow: false });
+        const speedText = formatKbpsDesktop(kbps);
+        if (status === 'slow') {
+          showToast?.('Slow Internet Speed', `Real Speed: ${speedText} (Ping ${pingMs}ms) — audio may buffer`, 'warning');
         } else {
-          showToast?.('Internet Speed Good', `${typeStr}${speedStr} (${ms}ms)`, 'success');
+          showToast?.('Real Internet Speed', `${speedText} • Ping ${pingMs}ms`, 'success');
         }
       }
     } catch (e) {
       if (timeoutId) clearTimeout(timeoutId);
-      const nextInfo = readConnectionInfo();
-      setNetState((prev) => ({ ...prev, ...nextInfo, pingMs: nextInfo.online ? 999 : -1 }));
+      const stillOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
+      setNetState((prev) => ({
+        ...prev,
+        online: stillOnline,
+        kbps: stillOnline ? 0 : 0,
+        pingMs: stillOnline ? 999 : -1,
+      }));
       if (manual) {
-        showToast?.('Network Issue', 'Could not reach server — slow or unstable connection', 'warning');
+        showToast?.('Network Issue', 'Could not measure speed — slow or unstable connection', 'warning');
       }
+    } finally {
+      inFlightRef.current = false;
     }
   }, [showToast]);
 
   useEffect(() => {
-    measurePing(false);
-
-    const handleConnChange = () => {
-      const info = readConnectionInfo();
-      setNetState((prev) => ({ ...prev, ...info }));
-      measurePing(false);
-    };
+    measureRealSpeed(false);
 
     const handleOffline = () => {
-      setNetState((prev) => ({ ...prev, online: false, pingMs: -1 }));
+      setNetState({ online: false, kbps: 0, pingMs: -1, isBufferingSlow: false });
       showToast?.('Internet Disconnected', 'You are offline — saved songs will still play', 'error');
     };
 
     const handleOnline = () => {
-      showToast?.('Back Online', 'Checking connection speed...', 'info');
-      measurePing(false);
+      showToast?.('Back Online', 'Measuring live speed...', 'info');
+      measureRealSpeed(false);
     };
 
     const handleBufferStall = () => {
-      const info = readConnectionInfo();
-      setNetState((prev) => ({ ...prev, ...info, isBufferingSlow: true }));
-      measurePing(false);
+      setNetState((prev) => ({ ...prev, isBufferingSlow: true }));
+      measureRealSpeed(false);
       const now = Date.now();
       if (now - lastSlowToastRef.current > 45000) {
         lastSlowToastRef.current = now;
-        const label = !info.online
-          ? 'No internet connection'
-          : info.downlink
-          ? `Slow network (${info.downlink.toFixed(1)} Mbps)`
-          : 'Slow or unstable internet';
-        showToast?.(label, 'Song buffering due to weak network', 'warning');
+        showToast?.('Slow Internet Detected', 'Song buffering due to weak network speed', 'warning');
       }
     };
 
     const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    const handleConnChange = () => measureRealSpeed(false);
     conn?.addEventListener?.('change', handleConnChange);
     window.addEventListener('offline', handleOffline);
     window.addEventListener('online', handleOnline);
@@ -120,9 +133,9 @@ export default function NetworkMeter() {
 
     const intervalId = setInterval(() => {
       if (document.visibilityState === 'visible') {
-        measurePing(false);
+        measureRealSpeed(false);
       }
-    }, 20000);
+    }, 25000);
 
     return () => {
       conn?.removeEventListener?.('change', handleConnChange);
@@ -131,37 +144,32 @@ export default function NetworkMeter() {
       window.removeEventListener('melodysphere-network-stall', handleBufferStall);
       clearInterval(intervalId);
     };
-  }, [measurePing, showToast]);
+  }, [measureRealSpeed, showToast]);
 
   const status = classifyNetwork(netState);
-  const { downlink, effectiveType, pingMs } = netState;
+  const { kbps, pingMs } = netState;
 
   let desktopLabel = 'Checking...';
   let mobileLabel = '...';
   if (status === 'offline') {
     desktopLabel = 'Offline';
     mobileLabel = 'Off';
-  } else if (downlink !== null && !(status === 'good' && downlink < 1.2)) {
-    const cleanMbps = downlink >= 10 ? Math.round(downlink) : Number(downlink.toFixed(1));
-    const prefix = status === 'slow' ? 'Slow • ' : effectiveType ? `${effectiveType.toUpperCase()} • ` : '';
-    desktopLabel = `${prefix}${cleanMbps} Mbps`;
-    mobileLabel = status === 'slow' ? `${cleanMbps}M!` : `${cleanMbps}M`;
-  } else if (typeof pingMs === 'number' && pingMs > 0) {
-    desktopLabel = status === 'slow' ? `Slow • ${pingMs}ms` : `Fast • ${pingMs}ms`;
-    mobileLabel = status === 'slow' ? 'Slow' : `${pingMs}ms`;
+  } else if (typeof kbps === 'number' && kbps > 0) {
+    desktopLabel = status === 'slow' ? `Slow • ${formatKbpsDesktop(kbps)}` : formatKbpsDesktop(kbps);
+    mobileLabel = formatKbpsMobile(kbps);
   }
 
   const tooltipText =
     status === 'offline'
       ? 'No Internet Connection (Tap to retry)'
-      : `Network: ${status === 'slow' ? 'Slow' : 'Good'}${effectiveType ? ` (${effectiveType.toUpperCase()})` : ''}${downlink ? ` • ${downlink.toFixed(1)} Mbps` : ''}${typeof pingMs === 'number' && pingMs > 0 ? ` • Ping ${pingMs}ms` : ''} — Tap to test`;
+      : `Real Download Speed: ${formatKbpsDesktop(kbps)}${typeof pingMs === 'number' && pingMs > 0 ? ` • Ping ${pingMs}ms` : ''} — Tap to re-test`;
 
   return (
     <button
       id="headerNetworkMeter"
       type="button"
       className={`pwa-header-btn net-speed-pill net-${status}`}
-      onClick={() => measurePing(true)}
+      onClick={() => measureRealSpeed(true)}
       title={tooltipText}
       aria-label={tooltipText}
     >

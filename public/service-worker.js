@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v102-theme-playing-card-highlight';
+const CACHE_NAME = 'melodysphere-v103-real-kbps-speedtest';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

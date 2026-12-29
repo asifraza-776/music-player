@@ -3793,10 +3793,19 @@ app.post("/api/recognize", async (req, res) => {
   }
 });
 
-// Lightweight 20-byte ping endpoint for real-time network speed & latency meter
+// Lightweight 20-byte ping endpoint for real-time network latency meter
 app.get("/api/ping", (req, res) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   res.json({ ok: true, ts: Date.now() });
+});
+
+// Real 48 KB uncompressible random payload for genuine KB/s download speed measurement
+const SPEEDTEST_BUF = require("crypto").randomBytes(48 * 1024);
+app.get("/api/speedtest", (req, res) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, no-transform");
+  res.setHeader("Content-Type", "application/octet-stream");
+  res.setHeader("Content-Length", String(SPEEDTEST_BUF.length));
+  res.send(SPEEDTEST_BUF);
 });
 
 // Serve static files AFTER API routes (prefer Vite dist build, fallback to public)
