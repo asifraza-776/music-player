@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v104-mobile-420-header-fit';
+const CACHE_NAME = 'melodysphere-v105-speed-kb-to-mb-1000';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

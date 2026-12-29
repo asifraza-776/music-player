@@ -11,13 +11,19 @@ function classifyNetwork({ online, kbps, pingMs, isBufferingSlow }) {
 
 function formatKbpsDesktop(kbps) {
   if (typeof kbps !== 'number' || kbps <= 0) return 'Checking...';
-  if (kbps > 9999) return '9999+ KB/s';
+  if (kbps >= 1000) {
+    const mbps = Math.max(1.0, kbps / 1024);
+    return `${mbps >= 100 ? Math.round(mbps) : mbps.toFixed(1)} MB/s`;
+  }
   return `${kbps} KB/s`;
 }
 
 function formatKbpsMobile(kbps) {
   if (typeof kbps !== 'number' || kbps <= 0) return '...';
-  if (kbps > 9999) return '9.9K+';
+  if (kbps >= 1000) {
+    const mbps = Math.max(1.0, kbps / 1024);
+    return `${mbps >= 100 ? Math.round(mbps) : mbps.toFixed(1)}MB`;
+  }
   return `${kbps}KB`;
 }
 
