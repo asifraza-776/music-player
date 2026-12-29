@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v101-netmeter-mobile-fit-fix';
+const CACHE_NAME = 'melodysphere-v102-theme-playing-card-highlight';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

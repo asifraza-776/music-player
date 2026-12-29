@@ -17,6 +17,9 @@
     --card-border: rgba(0, 242, 254, 0.18);
     --card-hover-border: rgba(0, 242, 254, 0.42);
     --card-hover-shadow: rgba(0, 242, 254, 0.16);
+    --card-playing-bg: linear-gradient(135deg, rgba(6, 52, 74, 0.94), rgba(14, 24, 58, 0.97));
+    --card-playing-border: rgba(0, 242, 254, 0.8);
+    --card-playing-shadow: rgba(0, 242, 254, 0.28);
 }
 
 html {
@@ -906,9 +909,9 @@ input:-webkit-autofill:active {
 }
 
 .track-item.track-item-playing {
-    background: rgba(0, 242, 254, 0.08) !important;
-    border-color: rgba(0, 242, 254, 0.45) !important;
-    box-shadow: 0 4px 20px rgba(0, 242, 254, 0.18) !important;
+    background: var(--card-playing-bg) !important;
+    border-color: var(--card-playing-border) !important;
+    box-shadow: 0 6px 24px var(--card-playing-shadow), inset 4px 0 0 var(--neon-cyan) !important;
 }
 
 .track-item.track-item-playing .track-name {
@@ -920,7 +923,7 @@ input:-webkit-autofill:active {
     background: var(--neon-cyan) !important;
     color: #000 !important;
     border-color: transparent !important;
-    box-shadow: 0 0 15px rgba(0, 242, 254, 0.6) !important;
+    box-shadow: 0 0 15px var(--card-playing-shadow) !important;
 }
 
 .track-name .equalizer-waves {
@@ -5094,6 +5097,9 @@ body.player-active .toast-container {
     --card-border: rgba(29, 185, 84, 0.24);
     --card-hover-border: rgba(30, 215, 96, 0.5);
     --card-hover-shadow: rgba(29, 185, 84, 0.2);
+    --card-playing-bg: linear-gradient(135deg, rgba(10, 66, 35, 0.94), rgba(6, 28, 16, 0.97));
+    --card-playing-border: rgba(30, 215, 96, 0.85);
+    --card-playing-shadow: rgba(29, 185, 84, 0.34);
 }
 
 :root[data-theme="amoled"] {
@@ -5110,6 +5116,9 @@ body.player-active .toast-container {
     --card-border: rgba(56, 189, 248, 0.22);
     --card-hover-border: rgba(56, 189, 248, 0.48);
     --card-hover-shadow: rgba(56, 189, 248, 0.18);
+    --card-playing-bg: linear-gradient(135deg, rgba(12, 42, 76, 0.95), rgba(5, 10, 22, 0.98));
+    --card-playing-border: rgba(56, 189, 248, 0.85);
+    --card-playing-shadow: rgba(56, 189, 248, 0.3);
 }
 
 :root[data-theme="gold"] {
@@ -5125,6 +5134,9 @@ body.player-active .toast-container {
     --card-border: rgba(251, 191, 36, 0.24);
     --card-hover-border: rgba(251, 191, 36, 0.5);
     --card-hover-shadow: rgba(251, 191, 36, 0.18);
+    --card-playing-bg: linear-gradient(135deg, rgba(78, 34, 18, 0.94), rgba(34, 12, 28, 0.97));
+    --card-playing-border: rgba(251, 191, 36, 0.85);
+    --card-playing-shadow: rgba(251, 191, 36, 0.32);
 }
 
 .theme-picker-wrap {
