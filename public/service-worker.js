@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v103-real-kbps-speedtest';
+const CACHE_NAME = 'melodysphere-v104-mobile-420-header-fit';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

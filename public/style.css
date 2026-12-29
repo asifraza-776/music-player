@@ -3488,13 +3488,47 @@ input[type="range"].custom-slider::-moz-range-thumb {
     }
 
     .logo {
-        font-size: 18px !important;
+        font-size: 14.5px !important;
+    }
+
+    .logo i {
+        font-size: 13px !important;
+        margin-right: 3px !important;
+    }
+
+    .header-actions-group {
+        gap: 3px !important;
     }
 
     .pwa-header-btn {
-        padding: 3px 8px !important;
+        padding: 3px 6px !important;
         font-size: 10px !important;
         height: 24px !important;
+        gap: 3px !important;
+    }
+
+    .header-theme-btn {
+        width: 24px !important;
+        min-width: 24px !important;
+        padding: 0 !important;
+    }
+
+    .net-speed-pill {
+        padding: 3px 5px !important;
+        gap: 3px !important;
+    }
+
+    .net-speed-dot {
+        width: 5.5px !important;
+        height: 5.5px !important;
+    }
+
+    .header-auth-btn {
+        max-width: 74px !important;
+    }
+
+    .header-auth-name {
+        max-width: 46px !important;
     }
 
     .nav-links {
