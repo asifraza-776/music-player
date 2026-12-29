@@ -510,6 +510,10 @@ export function PlayerProvider({ children }) {
     };
 
     const handlePlay = () => {
+      if (playbackSourceRef.current === 'youtube' || playbackSourceRef.current === 'radio') {
+        audio.pause();
+        return;
+      }
       setIsPlaying(true);
       if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
         audioCtxRef.current.resume().catch(() => {});
@@ -574,6 +578,13 @@ export function PlayerProvider({ children }) {
           },
           onStateChange: (event) => {
             if (event.data === window.YT.PlayerState.PLAYING) {
+              if (playbackSourceRef.current !== 'youtube') {
+                try {
+                  event.target.pauseVideo?.();
+                  event.target.stopVideo?.();
+                } catch (e) {}
+                return;
+              }
               const cur = ytPlayerRef.current?.getCurrentTime?.() || 0;
               if (cur > 0.5 && ytWatchdogRef.current) {
                 clearTimeout(ytWatchdogRef.current);
@@ -814,7 +825,13 @@ export function PlayerProvider({ children }) {
       setCurrentTrackIndex(0);
     }
 
-    // Stop existing audio sources cleanly
+    // Stop existing audio sources cleanly and cancel pending YouTube loads
+    pendingYtLoadRef.current = null;
+    ytFallbackQueueRef.current = [];
+    if (ytWatchdogRef.current) {
+      clearTimeout(ytWatchdogRef.current);
+      ytWatchdogRef.current = null;
+    }
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.removeAttribute('src');
@@ -829,9 +846,10 @@ export function PlayerProvider({ children }) {
       try { URL.revokeObjectURL(offlineBlobUrlRef.current); } catch (e) {}
       offlineBlobUrlRef.current = null;
     }
-    if (ytPlayerRef.current && ytPlayerRef.current.stopVideo) {
+    if (ytPlayerRef.current) {
       try {
-        ytPlayerRef.current.stopVideo();
+        ytPlayerRef.current.pauseVideo?.();
+        ytPlayerRef.current.stopVideo?.();
       } catch (e) {}
     }
 
@@ -854,7 +872,12 @@ export function PlayerProvider({ children }) {
           audioRef.current.src = offlineUrl;
           audioRef.current.currentTime = 0;
           await audioRef.current.play();
-          if (playRequestIdRef.current !== reqId) return;
+          if (playRequestIdRef.current !== reqId) {
+            if (audioRef.current?.src === streamUrl) {
+              audioRef.current.pause();
+            }
+            return;
+          }
           if (resumeAt > 2) {
             const dur = audioRef.current.duration;
             if (!dur || Number.isNaN(dur) || resumeAt < dur - 2) {
@@ -927,7 +950,12 @@ export function PlayerProvider({ children }) {
           audioRef.current.src = streamUrl;
           audioRef.current.currentTime = 0;
           await audioRef.current.play();
-          if (playRequestIdRef.current !== reqId) return;
+          if (playRequestIdRef.current !== reqId) {
+            if (audioRef.current?.src === streamUrl) {
+              audioRef.current.pause();
+            }
+            return;
+          }
           if (resumeAt > 2) {
             const dur = audioRef.current.duration;
             if (!dur || Number.isNaN(dur) || resumeAt < dur - 2) {

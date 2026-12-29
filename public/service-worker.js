@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v97-yt-inviewport-ready-fix';
+const CACHE_NAME = 'melodysphere-v98-prevent-dual-audio-overlap';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
