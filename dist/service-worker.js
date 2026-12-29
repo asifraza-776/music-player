@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v98-prevent-dual-audio-overlap';
+const CACHE_NAME = 'melodysphere-v99-spotify-feel-smartmix-modal';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

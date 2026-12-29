@@ -102,9 +102,10 @@ export default function ExploreView() {
         setAllAlbums(data.albums || []);
         prefetchTracks?.([
           ...(data.popularSongs || []).slice(0, 4),
+          ...(data.recentSongs || []).slice(0, 4),
           ...(data.reelsSongs || []).slice(0, 3),
           ...(data.ostSongs || []).slice(0, 2),
-        ], 9);
+        ], 13);
         if (isRefresh) {
           showToast?.('Fresh Feed Loaded!', 'Rotated new trending tracks to the top', 'success');
         }
@@ -510,8 +511,19 @@ export default function ExploreView() {
               <div className="smart-mix-hero-left">
                 <div
                   className="smart-mix-cover-stack"
-                  onClick={() => handlePlaySmartMix(false)}
-                  title={isSmartMixPlaying ? 'Pause Mix' : 'Play Mix'}
+                  onClick={() =>
+                    openModal('collection', {
+                      type: 'smartMix',
+                      title: smartMix.title,
+                      subtitle: smartMix.subtitle,
+                      gradient: smartMix.gradient,
+                      icon: smartMix.icon,
+                      image: smartMixCovers[0] || '',
+                      covers: smartMixCovers,
+                      tracks: smartMixPool,
+                    })
+                  }
+                  title={`Open ${smartMix.title} Playlist`}
                 >
                   {isSmartMixTrackActive && currentTrack?.image ? (
                     <img src={currentTrack.image} alt={smartMix.title} className="smart-mix-cover-single" />

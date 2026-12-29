@@ -3608,9 +3608,9 @@ function rotateOrShuffleSongs(list, shouldShuffle = false, salt = 0) {
     }
     return copy;
   }
-  // Automatic time-slot rotation (shifts every hour so returning users see fresh top picks)
-  const hourBucket = Math.floor(Date.now() / (60 * 60 * 1000));
-  const offset = (hourBucket * 3 + salt) % copy.length;
+  // Automatic 5-minute time-slot rotation so returning users always see fresh top picks
+  const slotBucket = Math.floor(Date.now() / (5 * 60 * 1000));
+  const offset = (slotBucket * 3 + salt) % copy.length;
   if (offset === 0) return copy;
   return [...copy.slice(offset), ...copy.slice(0, offset)];
 }
@@ -3624,12 +3624,8 @@ app.get("/api/saavn/featured", async (req, res) => {
     const popularSongs = rotateOrShuffleSongs(rawExplore.popularSongs, shouldShuffle, 0);
     const recentSongs = rotateOrShuffleSongs(rawExplore.recentSongs, shouldShuffle, 2);
     const bhojpuriSongs = rotateOrShuffleSongs(rawExplore.bhojpuriSongs, shouldShuffle, 1);
-    const bengaliSongs = shouldShuffle
-      ? rotateOrShuffleSongs(rawExplore.bengaliSongs, true, 4)
-      : (rawExplore.bengaliSongs || fallbackBengaliSongs);
-    const reelsSongs = shouldShuffle
-      ? rotateOrShuffleSongs(rawExplore.reelsSongs, true, 5)
-      : (rawExplore.reelsSongs || rawExplore.popularSongs || fallbackPopularSongs);
+    const bengaliSongs = rotateOrShuffleSongs(rawExplore.bengaliSongs || fallbackBengaliSongs, shouldShuffle, 4);
+    const reelsSongs = rotateOrShuffleSongs(rawExplore.reelsSongs || rawExplore.popularSongs || fallbackPopularSongs, shouldShuffle, 5);
     const ostSongs = rotateOrShuffleSongs(curatedOstSongs, shouldShuffle, 3);
 
     const featuredPlaylists = [
@@ -3697,8 +3693,8 @@ app.get("/api/saavn/featured", async (req, res) => {
       bengaliSongs,
       reelsSongs,
       ostSongs,
-      playlists: featuredPlaylists,
-      albums: trendingAlbums
+      playlists: rotateOrShuffleSongs(featuredPlaylists, shouldShuffle, 2),
+      albums: rotateOrShuffleSongs(trendingAlbums, shouldShuffle, 4)
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

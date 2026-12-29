@@ -30,21 +30,30 @@ export default function CollectionModal() {
       return;
     }
 
-    const { type, id, shareId, title, artist, description, ownerName, image, tracks } = modalData;
+    const { type, id, shareId, title, artist, description, ownerName, image, covers, gradient, tracks } = modalData;
 
-    if (type === 'custom' || type === 'shared') {
+    if (type === 'custom' || type === 'shared' || type === 'smartMix') {
       setCollection({
         type,
         id,
         shareId,
-        title: title || 'My Playlist',
-        subtitle: type === 'shared' ? `Shared by ${ownerName || 'MelodySphere Listener'}` : (description || 'Personal Playlist'),
+        title: title || (type === 'smartMix' ? 'Smart Mix' : 'My Playlist'),
+        subtitle:
+          type === 'shared'
+            ? `Shared by ${ownerName || 'MelodySphere Listener'}`
+            : type === 'smartMix'
+            ? description || modalData.subtitle || 'Curated Smart Mix'
+            : description || 'Personal Playlist',
         image: image || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60',
-        meta: `${(tracks || []).length} Songs`,
+        covers: Array.isArray(covers) ? covers : [],
+        gradient: gradient || '',
+        meta: `${(tracks || []).length} Songs${type === 'smartMix' ? ' • Smart Mix' : ''}`,
         songs: (tracks || []).map((t) => ({
+          id: t.id || '',
           title: t.track || t.title,
           artist: t.artist || '',
           image: t.image || '',
+          duration: t.duration || '',
         })),
         rawTracks: tracks || [],
         description: description || '',
@@ -187,27 +196,47 @@ export default function CollectionModal() {
                   : { background: 'rgba(255,8,68,0.15)', color: 'var(--neon-pink)', borderColor: 'var(--neon-pink)' }
               }
             >
-              {collection.type.toUpperCase()}
+              {collection.type === 'smartMix' ? 'SMART MIX' : collection.type.toUpperCase()}
             </span>
             <h3 id="collectionModalHeading" style={{ fontSize: '18px', fontWeight: 700, color: '#fff' }}>
-              {collection.type === 'album' ? 'Album Details' : collection.type === 'playlist' ? 'Playlist Details' : collection.type === 'shared' ? 'Shared Playlist' : 'My Playlist'}
+              {collection.type === 'album'
+                ? 'Album Details'
+                : collection.type === 'playlist'
+                ? 'Playlist Details'
+                : collection.type === 'shared'
+                ? 'Shared Playlist'
+                : collection.type === 'smartMix'
+                ? 'Smart Mix Playlist'
+                : 'My Playlist'}
             </h3>
           </div>
           <i className="fas fa-times close-modal" onClick={closeModal}></i>
         </div>
 
         <div className="modal-body" id="collectionModalBody">
-          <div className="collection-hero" id="collectionHero">
-            <img
-              id="collectionImg"
-              src={collection.image}
-              alt={collection.title}
-              className="collection-hero-img"
-              onError={(e) => {
-                e.target.onerror = null;
-                e.target.src = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
-              }}
-            />
+          <div
+            className="collection-hero"
+            id="collectionHero"
+            style={collection.gradient ? { background: collection.gradient, borderRadius: '18px', padding: '16px' } : undefined}
+          >
+            {collection.type === 'smartMix' && collection.covers?.length >= 4 ? (
+              <div className="collection-hero-img" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr', overflow: 'hidden', padding: 0 }}>
+                {collection.covers.slice(0, 4).map((cUrl, idx) => (
+                  <img key={idx} src={cUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                ))}
+              </div>
+            ) : (
+              <img
+                id="collectionImg"
+                src={collection.image}
+                alt={collection.title}
+                className="collection-hero-img"
+                onError={(e) => {
+                  e.target.onerror = null;
+                  e.target.src = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
+                }}
+              />
+            )}
             <div className="collection-hero-info">
               <div id="collectionTitle" className="collection-title">
                 {collection.title}

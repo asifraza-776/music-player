@@ -826,6 +826,7 @@ export function PlayerProvider({ children }) {
     }
 
     // Stop existing audio sources cleanly and cancel pending YouTube loads
+    setIsPlaying(false);
     pendingYtLoadRef.current = null;
     ytFallbackQueueRef.current = [];
     if (ytWatchdogRef.current) {
@@ -834,13 +835,9 @@ export function PlayerProvider({ children }) {
     }
     if (audioRef.current) {
       audioRef.current.pause();
-      audioRef.current.removeAttribute('src');
-      audioRef.current.load();
     }
     if (radioAudioRef.current) {
       radioAudioRef.current.pause();
-      radioAudioRef.current.removeAttribute('src');
-      radioAudioRef.current.load();
     }
     if (offlineBlobUrlRef.current) {
       try { URL.revokeObjectURL(offlineBlobUrlRef.current); } catch (e) {}
@@ -1066,6 +1063,7 @@ export function PlayerProvider({ children }) {
   );
 
   const pauseMusic = useCallback(() => {
+    setIsPlaying(false);
     if (audioRef.current && !audioRef.current.paused) {
       audioRef.current.pause();
     }
@@ -1077,7 +1075,6 @@ export function PlayerProvider({ children }) {
         ytPlayerRef.current.pauseVideo();
       } catch (e) {}
     }
-    setIsPlaying(false);
     persistLastTrackSnapshot();
     if ('mediaSession' in navigator) {
       navigator.mediaSession.playbackState = 'paused';
@@ -1086,16 +1083,16 @@ export function PlayerProvider({ children }) {
 
   const resumeMusic = useCallback(() => {
     if (playbackSourceRef.current === 'radio' && radioAudioRef.current && radioAudioRef.current.src) {
-      radioAudioRef.current.play().catch((err) => console.warn('Resume radio failed:', err));
       setIsPlaying(true);
+      radioAudioRef.current.play().catch((err) => console.warn('Resume radio failed:', err));
     } else if (audioRef.current && audioRef.current.src && audioRef.current.paused) {
+      setIsPlaying(true);
       ensureAudioEqualizer();
       audioRef.current.play().catch((err) => console.warn('Resume audio play failed:', err));
-      setIsPlaying(true);
     } else if (playbackSourceRef.current === 'youtube' && ytPlayerRef.current && ytPlayerRef.current.playVideo) {
       try {
-        ytPlayerRef.current.playVideo();
         setIsPlaying(true);
+        ytPlayerRef.current.playVideo();
       } catch (e) {}
     } else if (!isPlaying && currentTrackRef.current) {
       const idx = currentTrackIndexRef.current;
@@ -1200,7 +1197,18 @@ export function PlayerProvider({ children }) {
 
     let prevIndex = currentIdx - 1;
     if (prevIndex < 0) {
-      prevIndex = queue.length - 1;
+      if (repeatModeRef.current === 'all') {
+        prevIndex = queue.length - 1;
+      } else {
+        if (audioRef.current) {
+          audioRef.current.currentTime = 0;
+        }
+        if (playbackSourceRef.current === 'youtube' && ytPlayerRef.current?.seekTo) {
+          try { ytPlayerRef.current.seekTo(0, true); } catch (e) {}
+        }
+        setCurrentTime(0);
+        return;
+      }
     }
     playTrackByIndex(prevIndex);
   }, [playTrackByIndex]);
