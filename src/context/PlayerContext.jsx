@@ -529,6 +529,26 @@ export function PlayerProvider({ children }) {
       }
     };
 
+    let stallTimer = null;
+    const clearStallTimer = () => {
+      if (stallTimer) {
+        clearTimeout(stallTimer);
+        stallTimer = null;
+      }
+    };
+    const handleBuffering = () => {
+      if (isChangingSongRef.current || audio.paused) return;
+      clearStallTimer();
+      stallTimer = setTimeout(() => {
+        if (!isChangingSongRef.current && !audio.paused && audio.readyState < 3) {
+          window.dispatchEvent(new CustomEvent('melodysphere-network-stall'));
+        }
+      }, 2200);
+    };
+    const handlePlayingSmooth = () => {
+      clearStallTimer();
+    };
+
     const handleEnded = () => {
       if (isChangingSongRef.current) return;
       if (handleTrackEndedRef.current) handleTrackEndedRef.current();
@@ -542,6 +562,10 @@ export function PlayerProvider({ children }) {
     audio.addEventListener('timeupdate', handleTimeUpdate);
     audio.addEventListener('play', handlePlay);
     audio.addEventListener('pause', handlePause);
+    audio.addEventListener('waiting', handleBuffering);
+    audio.addEventListener('stalled', handleBuffering);
+    audio.addEventListener('playing', handlePlayingSmooth);
+    audio.addEventListener('canplay', handlePlayingSmooth);
     audio.addEventListener('ended', handleEnded);
     audio.addEventListener('error', handleError);
 
@@ -628,9 +652,14 @@ export function PlayerProvider({ children }) {
     }
 
     return () => {
+      clearStallTimer();
       audio.removeEventListener('timeupdate', handleTimeUpdate);
       audio.removeEventListener('play', handlePlay);
       audio.removeEventListener('pause', handlePause);
+      audio.removeEventListener('waiting', handleBuffering);
+      audio.removeEventListener('stalled', handleBuffering);
+      audio.removeEventListener('playing', handlePlayingSmooth);
+      audio.removeEventListener('canplay', handlePlayingSmooth);
       audio.removeEventListener('ended', handleEnded);
       audio.removeEventListener('error', handleError);
       audio.pause();

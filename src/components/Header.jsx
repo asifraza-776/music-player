@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useUI, APP_THEMES } from '../context/UIContext';
 import { useAuth } from '../context/AuthContext';
+import NetworkMeter from './NetworkMeter';
 
 export default function Header() {
   const { currentView, setCurrentView, openModal, theme, setTheme, showToast } = useUI();
@@ -38,6 +39,7 @@ export default function Header() {
               </span>
             </div>
             <div className="header-actions-group">
+              <NetworkMeter />
               {!isStandalone && (
                 <button
                   id="pwaInstallBtn"

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v99-spotify-feel-smartmix-modal';
+const CACHE_NAME = 'melodysphere-v100-live-network-speed-meter';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

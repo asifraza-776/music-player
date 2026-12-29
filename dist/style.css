@@ -168,6 +168,66 @@ body::after {
     gap: 8px;
 }
 
+/* Live Internet Speed & Network Health Meter */
+.net-speed-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
+    border-color: rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    transition: border-color 0.25s ease, background 0.25s ease, color 0.25s ease;
+}
+
+.net-speed-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.net-speed-pill.net-good {
+    border-color: rgba(34, 197, 94, 0.35);
+    color: #bbf7d0;
+}
+
+.net-speed-pill.net-good .net-speed-dot {
+    background: #22c55e;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.85);
+}
+
+.net-speed-pill.net-slow {
+    border-color: rgba(245, 158, 11, 0.55);
+    background: rgba(245, 158, 11, 0.14);
+    color: #fde68a;
+}
+
+.net-speed-pill.net-slow .net-speed-dot {
+    background: #f59e0b;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.9);
+    animation: netPulse 1.2s ease-in-out infinite;
+}
+
+.net-speed-pill.net-offline {
+    border-color: rgba(239, 68, 68, 0.65);
+    background: rgba(239, 68, 68, 0.16);
+    color: #fecaca;
+}
+
+.net-speed-pill.net-offline .net-speed-dot {
+    background: #ef4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+}
+
+.net-speed-text-mobile {
+    display: none;
+}
+
+@keyframes netPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.8); }
+}
+
 .nav-text-mobile {
     display: none;
 }
@@ -2502,6 +2562,21 @@ input[type="range"].custom-slider::-moz-range-thumb {
         white-space: nowrap !important;
         max-width: 72px !important;
         display: inline-block !important;
+    }
+
+    .net-speed-text-desktop {
+        display: none !important;
+    }
+
+    .net-speed-text-mobile {
+        display: inline !important;
+        font-size: 10.5px !important;
+        font-weight: 700 !important;
+    }
+
+    .net-speed-pill {
+        padding: 4px 7px !important;
+        gap: 4px !important;
     }
 
     .pwa-header-btn i {

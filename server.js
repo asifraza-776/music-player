@@ -3793,6 +3793,12 @@ app.post("/api/recognize", async (req, res) => {
   }
 });
 
+// Lightweight 20-byte ping endpoint for real-time network speed & latency meter
+app.get("/api/ping", (req, res) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  res.json({ ok: true, ts: Date.now() });
+});
+
 // Serve static files AFTER API routes (prefer Vite dist build, fallback to public)
 const staticDir = fs.existsSync(path.join(__dirname, "dist"))
   ? path.join(__dirname, "dist")
