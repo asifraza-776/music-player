@@ -155,12 +155,11 @@ export default function ExploreView() {
         .replace(/[^a-z0-9]/g, '')
         .slice(0, 28);
 
-    const popularTopKeys = new Set(
-      popularSongs.slice(0, 3).map(toTrack).filter(Boolean).map(normKey)
-    );
+    const popularTracks = popularSongs.map(toTrack).filter(Boolean);
+    const popularKeys = new Set(popularTracks.map(normKey));
 
     const buildCuratedMix = (buckets, moodPattern) => {
-      const normalizedBuckets = buckets.map((arr) => {
+      const sortByMood = (arr) => {
         const mapped = (arr || []).map(toTrack).filter(Boolean);
         if (!moodPattern || mapped.length <= 1) return mapped;
         const moodMatches = [];
@@ -170,28 +169,62 @@ export default function ExploreView() {
           else rest.push(item);
         }
         return [...moodMatches, ...rest];
-      });
+      };
 
-      const interleaved = [];
-      const seen = new Set();
+      // Pick 1-2 mood-matched Popular songs (never Popular #1/#2/#3 line-wise at the top)
+      const moodPopular = sortByMood(popularTracks.slice(1)).concat(popularTracks.slice(0, 1));
+      const pickedPopular = [];
+      const pickedPopularKeys = new Set();
+      for (let idx = 0; idx < moodPopular.length && pickedPopular.length < 2; idx++) {
+        const offsetIdx = (idx * 2 + (daySeed % Math.max(1, moodPopular.length))) % moodPopular.length;
+        const cand = moodPopular[offsetIdx];
+        const k = cand ? normKey(cand) : '';
+        if (k && !pickedPopularKeys.has(k)) {
+          pickedPopularKeys.add(k);
+          pickedPopular.push(cand);
+        }
+      }
+
+      const normalizedBuckets = buckets.map(sortByMood);
+      const nonPopular = [];
+      const seen = new Set(pickedPopularKeys);
       const maxLen = Math.max(0, ...normalizedBuckets.map((b) => b.length));
-      for (let i = 0; i < maxLen && interleaved.length < 20; i++) {
+
+      for (let i = 0; i < maxLen && nonPopular.length < 16; i++) {
         for (let b = 0; b < normalizedBuckets.length; b++) {
           const bucket = normalizedBuckets[(b + (daySeed % Math.max(1, normalizedBuckets.length))) % normalizedBuckets.length];
           const item = bucket[i];
           if (!item) continue;
           const k = normKey(item);
-          if (!k || seen.has(k)) continue;
+          if (!k || seen.has(k) || popularKeys.has(k)) continue;
           seen.add(k);
-          interleaved.push(item);
-          if (interleaved.length >= 20) break;
+          nonPopular.push(item);
+          if (nonPopular.length >= 16) break;
         }
       }
 
-      // Push Popular #1-#3 away from the top of Smart Mix so it feels genuinely distinct
-      const nonTop = interleaved.filter((item) => !popularTopKeys.has(normKey(item)));
-      const topOverlap = interleaved.filter((item) => popularTopKeys.has(normKey(item)));
-      return [...nonTop, ...topOverlap].slice(0, 16);
+      // Weave the 1-2 mood-matched Popular songs into slots #4 and #10 instead of Popular 1..8 order
+      const finalMix = [...nonPopular.slice(0, 14)];
+      if (pickedPopular[0]) {
+        finalMix.splice(Math.min(3, finalMix.length), 0, pickedPopular[0]);
+      }
+      if (pickedPopular[1]) {
+        finalMix.splice(Math.min(9, finalMix.length), 0, pickedPopular[1]);
+      }
+
+      // Backfill only if total pool was small
+      if (finalMix.length < 16) {
+        for (const cand of moodPopular) {
+          const k = normKey(cand);
+          if (k && !seen.has(k) && !pickedPopularKeys.has(k)) {
+            seen.add(k);
+            finalMix.push(cand);
+            if (finalMix.length >= 16) break;
+          }
+        }
+      }
+
+      return finalMix.slice(0, 16);
     };
 
     const liked = library.likedTracks || [];
@@ -204,7 +237,7 @@ export default function ExploreView() {
         icon: 'fa-sun',
         gradient: 'linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(0, 242, 254, 0.14))',
         pool: buildCuratedMix(
-          [recentSongs.slice(2), ostSongs, liked, reelsSongs, bengaliSongs, popularSongs.slice(5)],
+          [recentSongs.slice(2), ostSongs, liked, reelsSongs, bengaliSongs],
           /acoustic|love|ishq|dil|subah|morning|lofi|unplugged|raataan|arijit|pritam|jubin/i
         ),
       };
@@ -216,7 +249,7 @@ export default function ExploreView() {
         icon: 'fa-bolt',
         gradient: 'linear-gradient(135deg, rgba(0, 242, 254, 0.2), rgba(59, 130, 246, 0.16))',
         pool: buildCuratedMix(
-          [reelsSongs, bhojpuriSongs, topRepeats, recentSongs.slice(3), popularSongs.slice(4)],
+          [reelsSongs, bhojpuriSongs, topRepeats, recentSongs.slice(2)],
           /dance|party|tauba|aayi|stree|punjabi|badshah|diljit|bhojpuri|rebel|energy/i
         ),
       };
@@ -228,7 +261,7 @@ export default function ExploreView() {
         icon: 'fa-car-side',
         gradient: 'linear-gradient(135deg, rgba(255, 8, 68, 0.2), rgba(249, 115, 22, 0.16))',
         pool: buildCuratedMix(
-          [ostSongs, recentSongs.slice(1), reelsSongs, liked, bengaliSongs, popularSongs.slice(4)],
+          [ostSongs, recentSongs.slice(1), reelsSongs, liked, bengaliSongs],
           /drive|shaam|ishq|humsafar|sajni|khuda|musht|tere|arijit|mithoon|sachet/i
         ),
       };
@@ -239,7 +272,7 @@ export default function ExploreView() {
       icon: 'fa-moon',
       gradient: 'linear-gradient(135deg, rgba(139, 92, 246, 0.24), rgba(0, 242, 254, 0.14))',
       pool: buildCuratedMix(
-        [ostSongs, bengaliSongs, liked, topRepeats, recentSongs.slice(2), popularSongs.slice(5)],
+        [ostSongs, bengaliSongs, liked, topRepeats, recentSongs.slice(2)],
         /lofi|chill|night|sad|dard|soul|sufi|acoustic|unplugged|ost|ishq|khuda/i
       ),
     };
