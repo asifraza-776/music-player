@@ -23,6 +23,7 @@ export default function CollectionModal() {
   const [loading, setLoading] = useState(false);
   const [collection, setCollection] = useState(null);
   const [savingShared, setSavingShared] = useState(false);
+  const [sharingCollection, setSharingCollection] = useState(false);
 
   useEffect(() => {
     if (activeModal !== 'collection' || !modalData) {
@@ -285,34 +286,70 @@ export default function CollectionModal() {
                     {isSaved ? 'Saved to Library' : 'Save to Library'}
                   </button>
                 )}
-                {collection.type === 'custom' && (
-                  <button
-                    type="button"
-                    className="tab-btn"
-                    id="collectionShareBtn"
-                    style={{ padding: '10px 18px', borderRadius: '25px' }}
-                    onClick={async () => {
-                      const ownerName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || '';
-                      const res = await sharePlaylist({
-                        id: collection.id,
-                        name: collection.title,
-                        description: collection.description,
-                        image: collection.image,
-                        tracks: collection.rawTracks || [],
-                      }, ownerName);
-                      if (res.success && res.shareUrl) {
-                        if (navigator.clipboard?.writeText) {
-                          await navigator.clipboard.writeText(res.shareUrl);
-                          showToast('Playlist link copied!', 'Send to friends', 'success');
+                <button
+                  type="button"
+                  className="tab-btn"
+                  id="collectionShareBtn"
+                  disabled={sharingCollection || loading || queue.length === 0}
+                  style={{ padding: '10px 18px', borderRadius: '25px' }}
+                  onClick={async () => {
+                    if (sharingCollection || queue.length === 0) return;
+                    setSharingCollection(true);
+                    try {
+                      let shareUrl = '';
+                      if (collection.type === 'shared' && collection.shareId) {
+                        shareUrl = `${window.location.origin}/?share=${encodeURIComponent(collection.shareId)}`;
+                      } else {
+                        const ownerName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || '';
+                        const fallbackId = `${collection.type || 'mix'}_${String(collection.title || 'melodysphere')
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, '_')
+                          .slice(0, 32)}`;
+                        const res = await sharePlaylist(
+                          {
+                            id: collection.id || fallbackId,
+                            name: collection.title,
+                            description: collection.description || collection.subtitle || '',
+                            image: collection.image,
+                            tracks: collection.rawTracks || queue,
+                          },
+                          ownerName
+                        );
+                        if (res.success && res.shareUrl) {
+                          shareUrl = res.shareUrl;
                         } else {
-                          showToast('Share Link Ready', res.shareUrl, 'info');
+                          showToast('Share failed', res.error || 'Could not generate link', 'error');
+                          return;
                         }
                       }
-                    }}
-                  >
-                    <i className="fas fa-share-alt"></i> Share
-                  </button>
-                )}
+
+                      if (navigator.share) {
+                        try {
+                          await navigator.share({
+                            title: collection.title,
+                            text: `Listen to "${collection.title}" on MelodySphere!`,
+                            url: shareUrl,
+                          });
+                          return;
+                        } catch (shareErr) {
+                          if (shareErr?.name === 'AbortError') return;
+                        }
+                      }
+
+                      if (navigator.clipboard?.writeText) {
+                        await navigator.clipboard.writeText(shareUrl);
+                        showToast('Share link copied!', `Send "${collection.title}" to friends`, 'success');
+                      } else {
+                        showToast('Share Link Ready', shareUrl, 'info');
+                      }
+                    } finally {
+                      setSharingCollection(false);
+                    }
+                  }}
+                >
+                  <i className={`fas ${sharingCollection ? 'fa-spinner fa-spin' : 'fa-share-alt'}`}></i>{' '}
+                  {sharingCollection ? 'Sharing...' : 'Share'}
+                </button>
                 {collection.type === 'shared' && (
                   <button
                     type="button"
