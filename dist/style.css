@@ -6642,7 +6642,7 @@ body.player-active .modal-overlay.lyrics-party-overlay,
    ========================================== */
 .about-features-strip {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 12px;
     margin: 28px 0 8px;
 }
@@ -6719,9 +6719,9 @@ body.player-active .modal-overlay.lyrics-party-overlay,
     width: 48%;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1024px) {
     .about-features-strip {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
     }
 }
 

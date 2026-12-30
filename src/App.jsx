@@ -160,7 +160,11 @@ function MainContent() {
           </div>
           <div className="about-feature-card">
             <h3><i className="fas fa-cloud-download-alt"></i> Offline Save &amp; Cloud Sync</h3>
-            <p>Download songs for offline playback and sync playlists and liked tracks across mobile and desktop.</p>
+            <p>Save playlists and liked tracks in your cloud library and sync effortlessly across mobile and desktop.</p>
+          </div>
+          <div className="about-feature-card">
+            <h3><i className="fas fa-download"></i> Free Song Download</h3>
+            <p>Download songs in high-quality 320kbps directly to your phone or PC for free with one tap.</p>
           </div>
         </section>
       </div>
