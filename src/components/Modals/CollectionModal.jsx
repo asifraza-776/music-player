@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 
 export default function CollectionModal() {
   const { activeModal, modalData, closeModal, openModal, showToast } = useUI();
-  const { playMusic, pauseMusic, resumeMusic, togglePlay, currentTrack, isPlaying } = usePlayer();
+  const { playMusic, pauseMusic, resumeMusic, togglePlay, currentTrack, isPlaying, isLoading: isPlayerLoading, activeQueueContext } = usePlayer();
   const { user } = useAuth();
   const {
     isTrackLiked,
@@ -124,7 +124,10 @@ export default function CollectionModal() {
     return a1 === a2 || a1.includes(a2) || a2.includes(a1);
   };
 
-  const currentTrackInCollection = queue.some((s) => isMatch(s.track, s.artist));
+  const collectionQueueContext = collection.type === 'smartMix' ? 'smartMix' : null;
+  const currentTrackInCollection = collection.type === 'smartMix'
+    ? activeQueueContext === 'smartMix' && Boolean(currentTrack)
+    : queue.some((s) => isMatch(s.track, s.artist));
   const isCollectionPlaying = currentTrackInCollection && isPlaying;
 
   const handlePlayAll = (shuffle = false) => {
@@ -134,10 +137,10 @@ export default function CollectionModal() {
     }
     if (shuffle) {
       const randIdx = Math.floor(Math.random() * queue.length);
-      playMusic(queue[randIdx].track, queue[randIdx].artist, queue[randIdx].image, queue, randIdx);
+      playMusic(queue[randIdx].track, queue[randIdx].artist, queue[randIdx].image, queue, randIdx, collectionQueueContext);
       return;
     }
-    if (isCollectionPlaying) {
+    if (isCollectionPlaying || (currentTrackInCollection && isPlayerLoading)) {
       pauseMusic();
       return;
     }
@@ -145,18 +148,18 @@ export default function CollectionModal() {
       resumeMusic();
       return;
     }
-    playMusic(queue[0].track, queue[0].artist, queue[0].image, queue, 0);
+    playMusic(queue[0].track, queue[0].artist, queue[0].image, queue, 0, collectionQueueContext);
   };
 
   const handleTrackClick = (songTitle, songArtist, songImg, songIdx) => {
     if (isMatch(songTitle, songArtist)) {
-      if (isPlaying) {
+      if (isPlaying || isPlayerLoading) {
         pauseMusic();
       } else {
         resumeMusic();
       }
     } else {
-      playMusic(songTitle, songArtist, songImg, queue, songIdx);
+      playMusic(songTitle, songArtist, songImg, queue, songIdx, collectionQueueContext);
     }
   };
 

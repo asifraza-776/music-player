@@ -36,9 +36,11 @@ export default function ExploreView() {
     addToQueue,
     currentTrack,
     isPlaying,
+    isLoading: isPlayerLoading,
     isShuffle,
     setShuffleEnabled,
     playbackSource,
+    activeQueueContext,
     pauseMusic,
     resumeMusic,
     prefetchTracks,
@@ -170,11 +172,9 @@ export default function ExploreView() {
 
   const smartMix = getSmartMixConfig();
   const smartMixPool = smartMix.pool.filter((s) => s && s.title);
-  const smartMixActiveIdx = currentTrack
-    ? smartMixPool.findIndex((s) => isTrackPlayingMatch(currentTrack, { id: s.id, track: s.title, artist: s.artist }))
-    : -1;
-  const isSmartMixTrackActive = smartMixActiveIdx !== -1;
+  const isSmartMixTrackActive = activeQueueContext === 'smartMix' && Boolean(currentTrack);
   const isSmartMixPlaying = isSmartMixTrackActive && isPlaying;
+  const isSmartMixLoading = isSmartMixTrackActive && isPlayerLoading;
 
   const smartMixCovers = [];
   const seenMixCover = new Set();
@@ -189,7 +189,7 @@ export default function ExploreView() {
   const handlePlaySmartMix = (shuffleFirst = false) => {
     if (smartMixPool.length === 0) return;
     if (!shuffleFirst) {
-      if (isSmartMixPlaying) {
+      if (isSmartMixPlaying || isSmartMixLoading) {
         pauseMusic();
         return;
       }
@@ -201,7 +201,7 @@ export default function ExploreView() {
     const shouldShuffle = shuffleFirst || isShuffle;
     const list = shouldShuffle ? [...smartMixPool].sort(() => Math.random() - 0.5) : smartMixPool;
     const queue = list.map((s) => ({ track: s.title, artist: s.artist, image: s.image || '', id: s.id || '' }));
-    playMusic(queue[0].track, queue[0].artist, queue[0].image, queue, 0);
+    playMusic(queue[0].track, queue[0].artist, queue[0].image, queue, 0, 'smartMix');
   };
 
   const handleSmartMixShuffleToggle = () => {
@@ -373,7 +373,7 @@ export default function ExploreView() {
   const handlePlaySong = (song, queue, idx) => {
     const isCurrent = isTrackMatch(song.title || song.track, song.artist, song.id);
     if (isCurrent) {
-      if (isPlaying) {
+      if (isPlaying || isPlayerLoading) {
         pauseMusic();
       } else {
         resumeMusic();
@@ -493,9 +493,9 @@ export default function ExploreView() {
           <div
             className="track-play"
             onClick={() => handlePlaySong(song, queue, idx)}
-            title={isThis && isPlaying ? 'Pause' : 'Play'}
+            title={isThis && isPlaying ? 'Pause' : isThis && isPlayerLoading ? 'Loading... (tap to cancel)' : 'Play'}
           >
-            <i className={isThis && isPlaying ? 'fas fa-pause' : 'fas fa-play'}></i>
+            <i className={isThis && isPlayerLoading ? 'fas fa-spinner fa-spin' : isThis && isPlaying ? 'fas fa-pause' : 'fas fa-play'}></i>
           </div>
         </div>
       </div>
@@ -577,8 +577,8 @@ export default function ExploreView() {
                   className={`smart-mix-play-btn ${isSmartMixPlaying ? 'is-playing' : ''}`}
                   onClick={() => handlePlaySmartMix(false)}
                 >
-                  <i className={`fas ${isSmartMixPlaying ? 'fa-pause' : 'fa-play'}`}></i>{' '}
-                  {isSmartMixPlaying ? 'Pause Mix' : isSmartMixTrackActive ? 'Resume Mix' : 'Play Mix'}
+                  <i className={`fas ${isSmartMixLoading ? 'fa-spinner fa-spin' : isSmartMixPlaying ? 'fa-pause' : 'fa-play'}`}></i>{' '}
+                  {isSmartMixLoading ? 'Loading...' : isSmartMixPlaying ? 'Pause Mix' : isSmartMixTrackActive ? 'Resume Mix' : 'Play Mix'}
                 </button>
                 <button
                   type="button"
@@ -622,7 +622,7 @@ export default function ExploreView() {
                       className={`recent-played-card ${isThis ? 'active' : ''}`}
                       onClick={() => {
                         if (isThis) {
-                          if (isPlaying) pauseMusic();
+                          if (isPlaying || isPlayerLoading) pauseMusic();
                           else resumeMusic();
                         } else {
                           playMusic(item.track, item.artist, img, recentlyPlayed, idx);
@@ -640,7 +640,7 @@ export default function ExploreView() {
                           }}
                         />
                         <div className="recent-played-play-badge">
-                          <i className={`fas ${isThis && isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
+                          <i className={`fas ${isThis && isPlayerLoading ? 'fa-spinner fa-spin' : isThis && isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
                         </div>
                       </div>
                       <div className="recent-played-title">{item.track}</div>

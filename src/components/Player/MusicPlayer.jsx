@@ -21,6 +21,7 @@ export default function MusicPlayer() {
     isShuffle,
     repeatMode,
     isPlayerVisible,
+    isLoading,
     ambientGlow,
     sleepTimer,
     togglePlay,
@@ -334,10 +335,10 @@ export default function MusicPlayer() {
                 title="Previous (Shift+Left)"
               ></i>
               <i
-                className={`fas ${isPlaying ? 'fa-pause' : 'fa-play'} main-play-btn`}
+                className={`fas ${isLoading ? 'fa-spinner fa-spin' : isPlaying ? 'fa-pause' : 'fa-play'} main-play-btn`}
                 id="playPauseBtn"
                 onClick={togglePlay}
-                title="Play/Pause (Space)"
+                title={isLoading ? 'Loading... (tap to cancel)' : 'Play/Pause (Space)'}
               ></i>
               <i
                 className="fas fa-step-forward ctrl-btn"
