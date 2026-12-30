@@ -568,7 +568,7 @@ export default function ExploreView() {
     if (isLoading || activeSpotlights.length <= 1 || spotlightHoverPaused) return;
     const timer = setInterval(() => {
       setSpotlightIndex((prev) => (prev + 1) % activeSpotlights.length);
-    }, 5500);
+    }, 3200);
     return () => clearInterval(timer);
   }, [isLoading, activeSpotlights.length, spotlightHoverPaused]);
 
