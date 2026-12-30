@@ -3829,26 +3829,33 @@ app.post("/api/recognize", async (req, res) => {
 // 🔔 REAL-TIME NOTIFICATIONS & WEB PUSH (In-App Bell + Browser/PWA Push)
 // ============================================================================
 const nodeCrypto = require("crypto");
-let webpush = null;
-try {
-  webpush = require("web-push");
-} catch (err) {
-  console.warn("[Push] web-push module unavailable:", err.message);
-}
 
 const VAPID_PUBLIC_KEY = (process.env.VAPID_PUBLIC_KEY || "").trim();
 const VAPID_PRIVATE_KEY = (process.env.VAPID_PRIVATE_KEY || "").trim();
 const VAPID_SUBJECT = (process.env.VAPID_SUBJECT || "mailto:support@melodysphere.online").trim();
 const ADMIN_NOTIFY_KEY = (process.env.ADMIN_NOTIFY_KEY || "").trim();
 
-let webPushReady = false;
-if (webpush && VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+const vapidKeysConfigured = Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY);
+let webpushInstance = null;
+let webPushReady = vapidKeysConfigured;
+
+async function getWebPush() {
+  if (!vapidKeysConfigured) return null;
+  if (webpushInstance) return webpushInstance;
+  let mod = null;
   try {
-    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
-    webPushReady = true;
+    mod = require("web-push");
   } catch (err) {
-    console.warn("[Push] Failed to configure VAPID details:", err.message);
+    const imported = await import("web-push");
+    mod = imported?.default || imported;
   }
+  if (!mod || typeof mod.sendNotification !== "function") {
+    throw new Error("web-push module unavailable");
+  }
+  mod.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+  webpushInstance = mod;
+  webPushReady = true;
+  return webpushInstance;
 }
 
 function upgradeSaavnImg(url) {
@@ -4016,7 +4023,11 @@ function buildPushPayload(notif) {
 }
 
 async function sendWebPushToAll(notif) {
-  if (!webPushReady || !webpush) {
+  const wp = await getWebPush().catch((err) => {
+    console.warn("[Push] Failed to load web-push:", err.message);
+    return null;
+  });
+  if (!wp) {
     return { total: 0, sent: 0, removed: 0, failed: 0, skipped: "VAPID not configured" };
   }
   const subs = await loadPushSubscriptions();
@@ -4034,7 +4045,7 @@ async function sendWebPushToAll(notif) {
     await Promise.all(
       batch.map(async (sub) => {
         try {
-          await webpush.sendNotification(sub, payload, { TTL: 86400 });
+          await wp.sendNotification(sub, payload, { TTL: 86400 });
           sent += 1;
         } catch (err) {
           if (err && (err.statusCode === 404 || err.statusCode === 410)) {
@@ -4229,7 +4240,8 @@ app.get("/api/notifications", async (req, res) => {
 
 app.post("/api/notifications/test-self", async (req, res) => {
   try {
-    if (!webPushReady || !webpush) {
+    const wp = await getWebPush().catch(() => null);
+    if (!wp) {
       return res.status(503).json({ success: false, error: "Web Push keys not configured on server" });
     }
     const sub = req.body?.subscription;
@@ -4245,7 +4257,7 @@ app.post("/api/notifications/test-self", async (req, res) => {
       image: "https://www.melodysphere.online/icon-192.png",
       target_type: "none"
     };
-    await webpush.sendNotification(sub, buildPushPayload(sampleNotif), { TTL: 300 });
+    await wp.sendNotification(sub, buildPushPayload(sampleNotif), { TTL: 300 });
     res.json({ success: true });
   } catch (err) {
     if (err && (err.statusCode === 404 || err.statusCode === 410) && req.body?.subscription?.endpoint) {
