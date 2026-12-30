@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useUI } from '../../context/UIContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { useLibrary, userApiFetch } from '../../context/LibraryContext';
@@ -132,24 +132,93 @@ export default function ExploreView() {
     loadExploreFeed(false);
   }, []);
 
-  const getSmartMixConfig = () => {
-    const hr = new Date().getHours();
+  const smartMix = useMemo(() => {
+    const now = new Date();
+    const hr = now.getHours();
+    const daySeed = now.getDate() * 31 + hr;
+
+    const toTrack = (s) =>
+      s && (s.title || s.track)
+        ? {
+            id: s.id || '',
+            title: s.title || s.track,
+            artist: s.artist || '',
+            image: s.image || '',
+            duration: s.duration || '',
+          }
+        : null;
+
+    const normKey = (s) =>
+      String(s.title || '')
+        .toLowerCase()
+        .replace(/\(.*?\)|\[.*?\]/g, '')
+        .replace(/[^a-z0-9]/g, '')
+        .slice(0, 28);
+
+    const popularTopKeys = new Set(
+      popularSongs.slice(0, 3).map(toTrack).filter(Boolean).map(normKey)
+    );
+
+    const buildCuratedMix = (buckets, moodPattern) => {
+      const normalizedBuckets = buckets.map((arr) => {
+        const mapped = (arr || []).map(toTrack).filter(Boolean);
+        if (!moodPattern || mapped.length <= 1) return mapped;
+        const moodMatches = [];
+        const rest = [];
+        for (const item of mapped) {
+          if (moodPattern.test(`${item.title} ${item.artist}`)) moodMatches.push(item);
+          else rest.push(item);
+        }
+        return [...moodMatches, ...rest];
+      });
+
+      const interleaved = [];
+      const seen = new Set();
+      const maxLen = Math.max(0, ...normalizedBuckets.map((b) => b.length));
+      for (let i = 0; i < maxLen && interleaved.length < 20; i++) {
+        for (let b = 0; b < normalizedBuckets.length; b++) {
+          const bucket = normalizedBuckets[(b + (daySeed % Math.max(1, normalizedBuckets.length))) % normalizedBuckets.length];
+          const item = bucket[i];
+          if (!item) continue;
+          const k = normKey(item);
+          if (!k || seen.has(k)) continue;
+          seen.add(k);
+          interleaved.push(item);
+          if (interleaved.length >= 20) break;
+        }
+      }
+
+      // Push Popular #1-#3 away from the top of Smart Mix so it feels genuinely distinct
+      const nonTop = interleaved.filter((item) => !popularTopKeys.has(normKey(item)));
+      const topOverlap = interleaved.filter((item) => popularTopKeys.has(normKey(item)));
+      return [...nonTop, ...topOverlap].slice(0, 16);
+    };
+
+    const liked = library.likedTracks || [];
+    const topRepeats = forYou.topPlayed || [];
+
     if (hr >= 5 && hr < 12) {
       return {
         title: 'Morning Fresh Mix',
         subtitle: 'Acoustic, romantic & uplifting hits to start your day',
         icon: 'fa-sun',
         gradient: 'linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(0, 242, 254, 0.14))',
-        pool: [...popularSongs.slice(0, 8), ...recentSongs.slice(0, 6)],
+        pool: buildCuratedMix(
+          [recentSongs.slice(2), ostSongs, liked, reelsSongs, bengaliSongs, popularSongs.slice(5)],
+          /acoustic|love|ishq|dil|subah|morning|lofi|unplugged|raataan|arijit|pritam|jubin/i
+        ),
       };
     }
     if (hr >= 12 && hr < 17) {
       return {
         title: 'Afternoon Energy Mix',
-        subtitle: 'Non-stop Bollywood, Punjabi & Bhojpuri power anthems',
+        subtitle: 'Upbeat Bollywood, Punjabi, Reels & Bhojpuri power anthems',
         icon: 'fa-bolt',
         gradient: 'linear-gradient(135deg, rgba(0, 242, 254, 0.2), rgba(59, 130, 246, 0.16))',
-        pool: [...popularSongs.slice(0, 6), ...bhojpuriSongs.slice(0, 4), ...recentSongs.slice(0, 4)],
+        pool: buildCuratedMix(
+          [reelsSongs, bhojpuriSongs, topRepeats, recentSongs.slice(3), popularSongs.slice(4)],
+          /dance|party|tauba|aayi|stree|punjabi|badshah|diljit|bhojpuri|rebel|energy/i
+        ),
       };
     }
     if (hr >= 17 && hr < 21) {
@@ -158,7 +227,10 @@ export default function ExploreView() {
         subtitle: 'Sunset melodies & highway favorites curated for right now',
         icon: 'fa-car-side',
         gradient: 'linear-gradient(135deg, rgba(255, 8, 68, 0.2), rgba(249, 115, 22, 0.16))',
-        pool: [...recentSongs.slice(0, 7), ...popularSongs.slice(0, 7)],
+        pool: buildCuratedMix(
+          [ostSongs, recentSongs.slice(1), reelsSongs, liked, bengaliSongs, popularSongs.slice(4)],
+          /drive|shaam|ishq|humsafar|sajni|khuda|musht|tere|arijit|mithoon|sachet/i
+        ),
       };
     }
     return {
@@ -166,11 +238,22 @@ export default function ExploreView() {
       subtitle: 'Soulful, slow & midnight favorites for calm listening',
       icon: 'fa-moon',
       gradient: 'linear-gradient(135deg, rgba(139, 92, 246, 0.24), rgba(0, 242, 254, 0.14))',
-      pool: [...recentSongs.slice(0, 6), ...popularSongs.slice(0, 8)],
+      pool: buildCuratedMix(
+        [ostSongs, bengaliSongs, liked, topRepeats, recentSongs.slice(2), popularSongs.slice(5)],
+        /lofi|chill|night|sad|dard|soul|sufi|acoustic|unplugged|ost|ishq|khuda/i
+      ),
     };
-  };
+  }, [
+    popularSongs,
+    recentSongs,
+    bhojpuriSongs,
+    bengaliSongs,
+    reelsSongs,
+    ostSongs,
+    forYou.topPlayed,
+    library.likedTracks,
+  ]);
 
-  const smartMix = getSmartMixConfig();
   const smartMixPool = smartMix.pool.filter((s) => s && s.title);
   const isSmartMixTrackActive = activeQueueContext === 'smartMix' && Boolean(currentTrack);
   const isSmartMixPlaying = isSmartMixTrackActive && isPlaying;
