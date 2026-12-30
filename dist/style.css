@@ -1924,7 +1924,7 @@ input[type="range"].custom-slider::-moz-range-thumb {
     .hero h1 {
         font-size: 24px;
     }
-    .albums-grid, .charts-grid, .collection-grid {
+    .albums-grid, .charts-grid {
         grid-template-columns: 1fr !important;
     }
 }
@@ -1934,8 +1934,22 @@ input[type="range"].custom-slider::-moz-range-thumb {
    ========================================== */
 .collection-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 22px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 20px;
+}
+
+@media (max-width: 1120px) {
+    .collection-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 18px;
+    }
+}
+
+@media (max-width: 860px) {
+    .collection-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+    }
 }
 
 .collection-card {
@@ -2451,11 +2465,6 @@ input[type="range"].custom-slider::-moz-range-thumb {
     
     .hero h1 {
         font-size: 38px;
-    }
-    
-    .collection-grid {
-        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-        gap: 16px;
     }
 }
 
@@ -6323,7 +6332,7 @@ body.player-active .modal-overlay.lyrics-party-overlay,
 
 .live-radio-strip {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
 }
 

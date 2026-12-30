@@ -4,6 +4,7 @@ import { usePlayer } from '../../context/PlayerContext';
 import { useLibrary, userApiFetch } from '../../context/LibraryContext';
 import { useAuth } from '../../context/AuthContext';
 import { isTrackPlayingMatch } from '../../utils/trackMatch';
+import { useCollectionPageSize } from '../../hooks/useCollectionPageSize';
 
 export default function ExploreView() {
   const [activeCategory, setActiveCategory] = useState('All');
@@ -24,8 +25,9 @@ export default function ExploreView() {
   const [visibleBengaliCount, setVisibleBengaliCount] = useState(8);
   const [visibleReelsCount, setVisibleReelsCount] = useState(8);
   const [visibleOstCount, setVisibleOstCount] = useState(8);
-  const [visiblePlaylistsCount, setVisiblePlaylistsCount] = useState(8);
-  const [visibleAlbumsCount, setVisibleAlbumsCount] = useState(8);
+  const [playlistPages, setPlaylistPages] = useState(1);
+  const [albumPages, setAlbumPages] = useState(1);
+  const { initialCount: collectionPageSize } = useCollectionPageSize();
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -344,8 +346,8 @@ export default function ExploreView() {
     setVisibleBengaliCount(8);
     setVisibleReelsCount(8);
     setVisibleOstCount(8);
-    setVisiblePlaylistsCount(8);
-    setVisibleAlbumsCount(8);
+    setPlaylistPages(1);
+    setAlbumPages(1);
   };
 
   const filterSongs = (songs) => {
@@ -466,6 +468,8 @@ export default function ExploreView() {
 
   const visiblePopularSongs = filteredPopular.slice(0, visiblePopularCount);
   const visibleRecentSongs = filteredRecent.slice(0, visibleRecentCount);
+  const visiblePlaylistsCount = playlistPages * collectionPageSize;
+  const visibleAlbumsCount = albumPages * collectionPageSize;
   const visiblePlaylists = filteredPlaylists.slice(0, visiblePlaylistsCount);
   const visibleAlbums = filteredAlbums.slice(0, visibleAlbumsCount);
 
@@ -1165,7 +1169,7 @@ export default function ExploreView() {
               <div className="load-more-wrap" id="loadMorePlaylistsWrap" style={{ display: 'flex' }}>
                 <button
                   className="load-more-btn"
-                  onClick={() => setVisiblePlaylistsCount((prev) => prev + 8)}
+                  onClick={() => setPlaylistPages((prev) => prev + 1)}
                 >
                   <span>Load More Playlists</span>
                   <i className="fas fa-chevron-down"></i>
@@ -1250,7 +1254,7 @@ export default function ExploreView() {
               <div className="load-more-wrap" id="loadMoreAlbumsWrap" style={{ display: 'flex' }}>
                 <button
                   className="load-more-btn"
-                  onClick={() => setVisibleAlbumsCount((prev) => prev + 8)}
+                  onClick={() => setAlbumPages((prev) => prev + 1)}
                 >
                   <span>Load More Albums</span>
                   <i className="fas fa-chevron-down"></i>

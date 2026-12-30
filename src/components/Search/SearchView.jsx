@@ -4,6 +4,7 @@ import { useLibrary, userApiFetch } from '../../context/LibraryContext';
 import { useUI } from '../../context/UIContext';
 import { useAuth } from '../../context/AuthContext';
 import { isTrackPlayingMatch } from '../../utils/trackMatch';
+import { useCollectionPageSize } from '../../hooks/useCollectionPageSize';
 
 function formatNumber(num) {
   if (!num || num === 0) return '0';
@@ -93,8 +94,9 @@ export default function SearchView() {
   const [trendingAlbums, setTrendingAlbums] = useState([]);
   const [popularTracks, setPopularTracks] = useState([]);
   const [visibleSearchTracks, setVisibleSearchTracks] = useState(8);
-  const [visibleSearchAlbums, setVisibleSearchAlbums] = useState(8);
-  const [visibleSearchPlaylists, setVisibleSearchPlaylists] = useState(8);
+  const [searchAlbumPages, setSearchAlbumPages] = useState(1);
+  const [searchPlaylistPages, setSearchPlaylistPages] = useState(1);
+  const { initialCount: searchCollectionPageSize } = useCollectionPageSize();
   const [activeTab, setActiveTab] = useState('track'); // 'track' | 'artist' | 'album' | 'playlist'
   const [artistQuery, setArtistQuery] = useState('');
   const [trackQuery, setTrackQuery] = useState('');
@@ -1207,7 +1209,9 @@ export default function SearchView() {
           })()}
 
           {/* ALBUM TAB: Iconic & Trending Albums (replaces Popular Artists) */}
-          {activeTab === 'album' && trendingAlbums.length > 0 && (
+          {activeTab === 'album' && trendingAlbums.length > 0 && (() => {
+            const visibleAlbumsLimit = searchAlbumPages * searchCollectionPageSize;
+            return (
             <div className="music-section search-discovery-block" id="searchTrendingAlbumsSection">
               <div className="section-header" style={{ marginBottom: '14px', paddingBottom: '10px' }}>
                 <div className="section-title" style={{ fontSize: '17px' }}>
@@ -1215,7 +1219,7 @@ export default function SearchView() {
                 </div>
               </div>
               <div className="collection-grid" id="searchTrendingAlbumsGrid">
-                {trendingAlbums.slice(0, visibleSearchAlbums).map((alb, idx) => (
+                {trendingAlbums.slice(0, visibleAlbumsLimit).map((alb, idx) => (
                   <div
                     key={alb.id || idx}
                     className="collection-card"
@@ -1254,12 +1258,12 @@ export default function SearchView() {
                   </div>
                 ))}
               </div>
-              {trendingAlbums.length > visibleSearchAlbums && (
+              {trendingAlbums.length > visibleAlbumsLimit && (
                 <div className="load-more-wrap" style={{ display: 'flex', marginTop: '18px' }}>
                   <button
                     type="button"
                     className="load-more-btn"
-                    onClick={() => setVisibleSearchAlbums((prev) => prev + 8)}
+                    onClick={() => setSearchAlbumPages((prev) => prev + 1)}
                   >
                     <span>Load More Albums</span>
                     <i className="fas fa-chevron-down"></i>
@@ -1267,10 +1271,13 @@ export default function SearchView() {
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {/* PLAYLIST TAB: Featured & Trending Playlists (replaces Popular Artists) */}
-          {activeTab === 'playlist' && featuredPlaylists.length > 0 && (
+          {activeTab === 'playlist' && featuredPlaylists.length > 0 && (() => {
+            const visiblePlaylistsLimit = searchPlaylistPages * searchCollectionPageSize;
+            return (
             <div className="music-section search-discovery-block" id="searchFeaturedPlaylistsSection">
               <div className="section-header" style={{ marginBottom: '14px', paddingBottom: '10px' }}>
                 <div className="section-title" style={{ fontSize: '17px' }}>
@@ -1278,7 +1285,7 @@ export default function SearchView() {
                 </div>
               </div>
               <div className="collection-grid" id="searchFeaturedPlaylistsGrid">
-                {featuredPlaylists.slice(0, visibleSearchPlaylists).map((pl, idx) => (
+                {featuredPlaylists.slice(0, visiblePlaylistsLimit).map((pl, idx) => (
                   <div
                     key={pl.id || idx}
                     className="collection-card"
@@ -1321,12 +1328,12 @@ export default function SearchView() {
                   </div>
                 ))}
               </div>
-              {featuredPlaylists.length > visibleSearchPlaylists && (
+              {featuredPlaylists.length > visiblePlaylistsLimit && (
                 <div className="load-more-wrap" style={{ display: 'flex', marginTop: '18px' }}>
                   <button
                     type="button"
                     className="load-more-btn"
-                    onClick={() => setVisibleSearchPlaylists((prev) => prev + 8)}
+                    onClick={() => setSearchPlaylistPages((prev) => prev + 1)}
                   >
                     <span>Load More Playlists</span>
                     <i className="fas fa-chevron-down"></i>
@@ -1334,7 +1341,8 @@ export default function SearchView() {
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {/* ARTIST TAB ONLY: Popular Artists + Iconic Legends & Regional Stars */}
           {activeTab === 'artist' && spotlightArtists.length > 0 && (
