@@ -897,7 +897,7 @@ export default function ExploreView() {
                     fontSize: '14px',
                   }}
                 >
-                  <i className="fas fa-info-circle"></i> No popular songs found for "{activeCategory}".
+                  <i className="fas fa-music"></i> Popular tracks for "{activeCategory}" are updating — tap Refresh Feed anytime.
                 </div>
               ) : (
                 visiblePopularSongs.map((song, idx) => renderSongItem(song, idx, popularQueue))
@@ -944,7 +944,7 @@ export default function ExploreView() {
                     fontSize: '14px',
                   }}
                 >
-                  <i className="fas fa-info-circle"></i> No recent songs found for "{activeCategory}".
+                  <i className="fas fa-bolt"></i> Fresh releases for "{activeCategory}" are updating — tap Refresh Feed anytime.
                 </div>
               ) : (
                 visibleRecentSongs.map((song, idx) => renderSongItem(song, idx, recentQueue))
@@ -1113,7 +1113,7 @@ export default function ExploreView() {
                     fontSize: '14px',
                   }}
                 >
-                  <i className="fas fa-info-circle"></i> No playlists in "{activeCategory}". Try selecting "All" or another category.
+                  <i className="fas fa-compact-disc"></i> Playlists for "{activeCategory}" are loading — try "All" to browse all mixes.
                 </div>
               ) : (
                 visiblePlaylists.map((pl, idx) => (
@@ -1202,7 +1202,7 @@ export default function ExploreView() {
                     fontSize: '14px',
                   }}
                 >
-                  <i className="fas fa-info-circle"></i> No albums in "{activeCategory}". Try selecting "All" or another category.
+                  <i className="fas fa-compact-disc"></i> Albums for "{activeCategory}" are loading — try "All" to browse all albums.
                 </div>
               ) : (
                 visibleAlbums.map((alb, idx) => (
