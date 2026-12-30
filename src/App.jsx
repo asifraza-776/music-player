@@ -212,15 +212,15 @@ function MainContent() {
             <p>Save playlists and liked tracks in your cloud library and sync effortlessly across mobile and desktop.</p>
           </div>
           <div className="about-feature-card">
-            <h3><i className="fas fa-download"></i> Free Song Download</h3>
-            <p>Download songs in high-quality 320kbps directly to your phone or PC for free with one tap.</p>
+            <h3><i className="fas fa-bolt"></i> One-Tap Offline Cache</h3>
+            <p>Cache your favorite tracks locally inside the app for smooth offline listening even on slow networks.</p>
           </div>
         </section>
       </div>
 
       <div className="footer">
         <p>
-          <i className="fas fa-heart" style={{ color: 'var(--neon-pink)' }}></i> MelodySphere | Pure Ad-Free Music Discovery | Free Song Download
+          <i className="fas fa-heart" style={{ color: 'var(--neon-pink)' }}></i> MelodySphere | Pure Ad-Free Music Discovery | Offline Cache &amp; Themes
         </p>
         <div className="footer-links">
           <button type="button" id="footerPrivacyBtn" className="footer-link-btn" onClick={() => openModal('privacy')}>
