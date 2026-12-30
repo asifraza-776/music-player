@@ -3,7 +3,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { UIProvider, useUI } from './context/UIContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LibraryProvider, userApiFetch } from './context/LibraryContext';
-import { PlayerProvider } from './context/PlayerContext';
+import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import Header from './components/Header';
 import SearchView from './components/Search/SearchView';
 import ExploreView from './components/Explore/ExploreView';
@@ -26,6 +26,7 @@ import ToastContainer from './components/ToastContainer';
 function MainContent() {
   const { currentView, openModal, showToast } = useUI();
   const { passwordRecoveryPending, authReady, accessToken } = useAuth();
+  const { playMusic } = usePlayer();
 
   useEffect(() => {
     if (passwordRecoveryPending) {
@@ -124,10 +125,58 @@ function MainContent() {
         .finally(() => {
           window.history.replaceState({}, document.title, window.location.pathname + (window.location.hash || '#explore'));
         });
+    } else if (params.get('notify_type')) {
+      const nType = params.get('notify_type');
+      const nId = params.get('notify_id') || '';
+      const nTitle = params.get('notify_title') || '';
+      const nArtist = params.get('notify_artist') || '';
+      const nImg = params.get('notify_img') || '';
+
+      if (nType === 'album' || nType === 'playlist') {
+        openModal('collection', {
+          type: nType,
+          id: nId,
+          title: nTitle,
+          artist: nArtist || (nType === 'album' ? 'Various Artists' : 'Curated Playlist'),
+          image: nImg,
+        });
+      } else if (nType === 'song' && nTitle) {
+        playMusic(nTitle, nArtist || 'Trending Artist', nImg, [{ id: nId, track: nTitle, artist: nArtist || 'Trending Artist', image: nImg }], 0);
+      }
+      window.history.replaceState({}, document.title, window.location.pathname + (window.location.hash || '#explore'));
     } else if (window.location.hash === '#privacy' || params.get('privacy') === '1') {
       openModal('privacy');
     }
-  }, [openModal, showToast]);
+  }, [openModal, showToast, playMusic]);
+
+  // Listen for Service Worker Web Push notification clicks when tab is already open
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event) => {
+      const msg = event?.data;
+      if (!msg || msg.type !== 'MELODYSPHERE_NOTIFY_OPEN' || !msg.payload) return;
+      const p = msg.payload;
+      if (p.targetType === 'album' || p.targetType === 'playlist') {
+        openModal('collection', {
+          type: p.targetType,
+          id: p.targetId || '',
+          title: p.targetTitle || '',
+          artist: p.targetArtist || (p.targetType === 'album' ? 'Various Artists' : 'Curated Playlist'),
+          image: p.image || '',
+        });
+      } else if (p.targetType === 'song' && p.targetTitle) {
+        playMusic(
+          p.targetTitle,
+          p.targetArtist || 'Trending Artist',
+          p.image || '',
+          [{ id: p.targetId || '', track: p.targetTitle, artist: p.targetArtist || 'Trending Artist', image: p.image || '' }],
+          0
+        );
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, [openModal, playMusic]);
 
   return (
     <>

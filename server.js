@@ -3825,6 +3825,480 @@ app.post("/api/recognize", async (req, res) => {
   }
 });
 
+// ============================================================================
+// 🔔 REAL-TIME NOTIFICATIONS & WEB PUSH (In-App Bell + Browser/PWA Push)
+// ============================================================================
+const nodeCrypto = require("crypto");
+let webpush = null;
+try {
+  webpush = require("web-push");
+} catch (err) {
+  console.warn("[Push] web-push module unavailable:", err.message);
+}
+
+const VAPID_PUBLIC_KEY = (process.env.VAPID_PUBLIC_KEY || "").trim();
+const VAPID_PRIVATE_KEY = (process.env.VAPID_PRIVATE_KEY || "").trim();
+const VAPID_SUBJECT = (process.env.VAPID_SUBJECT || "mailto:support@melodysphere.online").trim();
+const ADMIN_NOTIFY_KEY = (process.env.ADMIN_NOTIFY_KEY || "").trim();
+
+let webPushReady = false;
+if (webpush && VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+  try {
+    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+    webPushReady = true;
+  } catch (err) {
+    console.warn("[Push] Failed to configure VAPID details:", err.message);
+  }
+}
+
+function upgradeSaavnImg(url) {
+  if (!url) return "";
+  return String(url).replace(/150x150/g, "500x500").replace(/50x50/g, "500x500");
+}
+
+function buildNotificationOpenUrl(n) {
+  if (!n || !n.target_type || n.target_type === "none") return "/";
+  const qs = new URLSearchParams();
+  qs.set("notify_type", n.target_type);
+  if (n.target_id) qs.set("notify_id", n.target_id);
+  if (n.target_title) qs.set("notify_title", n.target_title);
+  if (n.target_artist) qs.set("notify_artist", n.target_artist);
+  if (n.image) qs.set("notify_img", n.image);
+  return `/?${qs.toString()}`;
+}
+
+async function loadNotificationsFromStore(limit = 25) {
+  if (supabaseAdmin) {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from("app_notifications")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(limit);
+      if (!error && Array.isArray(data)) {
+        return data;
+      }
+    } catch (err) {
+      console.warn("[Notify] Supabase load failed:", err.message);
+    }
+  }
+  const db = readDB();
+  const list = Array.isArray(db.appNotifications) ? db.appNotifications : [];
+  return [...list]
+    .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+    .slice(0, limit);
+}
+
+async function insertNewNotifications(candidates) {
+  if (!Array.isArray(candidates) || candidates.length === 0) return [];
+  const ids = candidates.map((c) => c.id).filter(Boolean);
+  if (ids.length === 0) return [];
+
+  if (supabaseAdmin) {
+    try {
+      const { data: existingRows } = await supabaseAdmin
+        .from("app_notifications")
+        .select("id")
+        .in("id", ids);
+      const existingSet = new Set((existingRows || []).map((r) => r.id));
+      const fresh = candidates.filter((c) => c.id && !existingSet.has(c.id));
+      if (fresh.length === 0) return [];
+
+      const { data: inserted, error } = await supabaseAdmin
+        .from("app_notifications")
+        .upsert(fresh, { onConflict: "id", ignoreDuplicates: true })
+        .select("*");
+      if (error) {
+        console.warn("[Notify] Supabase insert failed:", error.message);
+        return [];
+      }
+      return Array.isArray(inserted) && inserted.length > 0 ? inserted : fresh;
+    } catch (err) {
+      console.warn("[Notify] Supabase upsert error:", err.message);
+      return [];
+    }
+  }
+
+  const db = readDB();
+  if (!Array.isArray(db.appNotifications)) db.appNotifications = [];
+  const existingSet = new Set(db.appNotifications.map((r) => r.id));
+  const fresh = candidates.filter((c) => c.id && !existingSet.has(c.id));
+  if (fresh.length > 0) {
+    db.appNotifications = [...fresh, ...db.appNotifications].slice(0, 60);
+    writeDB(db);
+  }
+  return fresh;
+}
+
+async function savePushSubscription(sub, userId = "default_user", ua = "") {
+  const row = {
+    endpoint: sub.endpoint,
+    subscription_json: sub,
+    user_id: userId || "default_user",
+    user_agent: String(ua || "").slice(0, 220),
+    updated_at: new Date().toISOString()
+  };
+
+  if (supabaseAdmin) {
+    const { error } = await supabaseAdmin
+      .from("push_subscriptions")
+      .upsert(row, { onConflict: "endpoint" });
+    if (!error) return true;
+    console.warn("[Push] Supabase save subscription error:", error.message);
+  }
+
+  const db = readDB();
+  if (!Array.isArray(db.pushSubscriptions)) db.pushSubscriptions = [];
+  const idx = db.pushSubscriptions.findIndex((s) => s.endpoint === row.endpoint);
+  if (idx >= 0) db.pushSubscriptions[idx] = row;
+  else db.pushSubscriptions.push({ ...row, created_at: row.updated_at });
+  writeDB(db);
+  return true;
+}
+
+async function deletePushSubscription(endpoint) {
+  if (!endpoint) return;
+  if (supabaseAdmin) {
+    try {
+      await supabaseAdmin.from("push_subscriptions").delete().eq("endpoint", endpoint);
+    } catch (e) {}
+  }
+  const db = readDB();
+  if (Array.isArray(db.pushSubscriptions)) {
+    const next = db.pushSubscriptions.filter((s) => s.endpoint !== endpoint);
+    if (next.length !== db.pushSubscriptions.length) {
+      db.pushSubscriptions = next;
+      writeDB(db);
+    }
+  }
+}
+
+async function loadPushSubscriptions() {
+  if (supabaseAdmin) {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from("push_subscriptions")
+        .select("endpoint, subscription_json")
+        .order("updated_at", { ascending: false })
+        .limit(1000);
+      if (!error && Array.isArray(data)) {
+        return data.map((r) => r.subscription_json).filter(Boolean);
+      }
+    } catch (err) {
+      console.warn("[Push] Supabase load subscriptions error:", err.message);
+    }
+  }
+  const db = readDB();
+  return (Array.isArray(db.pushSubscriptions) ? db.pushSubscriptions : [])
+    .map((r) => r.subscription_json)
+    .filter(Boolean);
+}
+
+function buildPushPayload(notif) {
+  return JSON.stringify({
+    title: notif.title || "MelodySphere Update",
+    body: notif.body || "Tap to listen on MelodySphere",
+    icon: notif.image || "https://www.melodysphere.online/icon-192.png",
+    badge: "https://www.melodysphere.online/icon-192.png",
+    image: notif.image || "",
+    tag: `ms-${notif.id || Date.now()}`,
+    data: {
+      id: notif.id || "",
+      kind: notif.kind || "release",
+      targetType: notif.target_type || "none",
+      targetId: notif.target_id || "",
+      targetTitle: notif.target_title || "",
+      targetArtist: notif.target_artist || "",
+      image: notif.image || "",
+      url: buildNotificationOpenUrl(notif)
+    }
+  });
+}
+
+async function sendWebPushToAll(notif) {
+  if (!webPushReady || !webpush) {
+    return { total: 0, sent: 0, removed: 0, failed: 0, skipped: "VAPID not configured" };
+  }
+  const subs = await loadPushSubscriptions();
+  if (subs.length === 0) {
+    return { total: 0, sent: 0, removed: 0, failed: 0 };
+  }
+
+  const payload = buildPushPayload(notif);
+  let sent = 0;
+  let removed = 0;
+  let failed = 0;
+
+  for (let i = 0; i < subs.length; i += 10) {
+    const batch = subs.slice(i, i + 10);
+    await Promise.all(
+      batch.map(async (sub) => {
+        try {
+          await webpush.sendNotification(sub, payload, { TTL: 86400 });
+          sent += 1;
+        } catch (err) {
+          if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+            removed += 1;
+            await deletePushSubscription(sub.endpoint);
+          } else {
+            failed += 1;
+          }
+        }
+      })
+    );
+  }
+  return { total: subs.length, sent, removed, failed };
+}
+
+let lastAutoReleaseSyncAt = 0;
+let autoSyncInFlight = null;
+
+async function syncAutoReleaseNotifications(forceCheck = false) {
+  const now = Date.now();
+  if (!forceCheck && now - lastAutoReleaseSyncAt < 15 * 60 * 1000) {
+    return;
+  }
+  if (autoSyncInFlight) return autoSyncInFlight;
+
+  autoSyncInFlight = (async () => {
+    try {
+      const existing = await loadNotificationsFromStore(10);
+      const isInitialSeed = existing.length === 0;
+
+      const [launchRes, exploreData] = await Promise.all([
+        fetchWithTimeout(
+          "https://www.jiosaavn.com/api.php?__call=webapi.getLaunchData&_format=json&_marker=0&ctx=web6dot0",
+          { headers: SAAVN_HEADERS },
+          4500
+        )
+          .then((r) => r.json())
+          .catch(() => null),
+        getExploreSongs(false).catch(() => null)
+      ]);
+
+      const candidates = [];
+      const baseTs = Date.now();
+      let orderIdx = 0;
+
+      const rawNewAlbums = Array.isArray(launchRes?.new_albums) ? launchRes.new_albums : [];
+      const albumLimit = isInitialSeed ? 2 : 1;
+      for (const alb of rawNewAlbums.slice(0, albumLimit)) {
+        const albumId = String(alb.albumid || alb.id || "").trim();
+        const title = decodeHtml(alb.title || alb.text || alb.query || "").trim();
+        if (!albumId || !title) continue;
+        const img = upgradeSaavnImg(alb.image);
+        const yearTxt = alb.year ? ` (${alb.year})` : "";
+        candidates.push({
+          id: `auto_album_${albumId}`,
+          kind: "album",
+          title: `New Album: ${title}${yearTxt}`,
+          body: "Fresh release now streaming ad-free — tap to open album",
+          image: img,
+          target_type: "album",
+          target_id: albumId,
+          target_title: title,
+          target_artist: alb.language ? alb.language.toUpperCase() : "New Release",
+          created_at: new Date(baseTs - orderIdx++ * 60000).toISOString()
+        });
+      }
+
+      const rawTopPlaylists = Array.isArray(launchRes?.top_playlists)
+        ? launchRes.top_playlists.filter((p) => String(p.listid) !== "5424")
+        : [];
+      const playlistLimit = isInitialSeed ? 2 : 1;
+      for (const pl of rawTopPlaylists.slice(0, playlistLimit)) {
+        const listId = String(pl.listid || "").trim();
+        const title = decodeHtml(pl.listname || "").trim();
+        if (!listId || !title) continue;
+        candidates.push({
+          id: `auto_playlist_${listId}`,
+          kind: "playlist",
+          title: `Trending Playlist: ${title}`,
+          body: `${pl.count ? `${pl.count} Tracks • ` : ""}Curated hits ready to stream`,
+          image: upgradeSaavnImg(pl.image),
+          target_type: "playlist",
+          target_id: listId,
+          target_title: title,
+          target_artist: "Featured Playlist",
+          created_at: new Date(baseTs - orderIdx++ * 60000).toISOString()
+        });
+      }
+
+      const recentTracks = Array.isArray(exploreData?.recentSongs) ? exploreData.recentSongs : [];
+      const songLimit = isInitialSeed ? 2 : 1;
+      for (const s of recentTracks.slice(0, songLimit)) {
+        const sid = String(s.id || "").trim();
+        if (!sid || !s.title) continue;
+        candidates.push({
+          id: `auto_song_${sid}`,
+          kind: "song",
+          title: `New Song: ${s.title}`,
+          body: `By ${s.artist || "Trending Artist"} — tap to play now`,
+          image: upgradeSaavnImg(s.image),
+          target_type: "song",
+          target_id: sid,
+          target_title: s.title,
+          target_artist: s.artist || "Trending Artist",
+          created_at: new Date(baseTs - orderIdx++ * 60000).toISOString()
+        });
+      }
+
+      if (candidates.length > 0) {
+        const inserted = await insertNewNotifications(candidates);
+        if (!isInitialSeed && inserted.length > 0) {
+          // Notify subscribers about the top newest drop without flooding
+          await sendWebPushToAll(inserted[0]).catch(() => {});
+        }
+      }
+
+      lastAutoReleaseSyncAt = Date.now();
+    } catch (err) {
+      console.warn("[Notify] Auto release sync warning:", err.message);
+    } finally {
+      autoSyncInFlight = null;
+    }
+  })();
+
+  return autoSyncInFlight;
+}
+
+function verifyAdminNotifyKey(providedKey) {
+  if (!ADMIN_NOTIFY_KEY || !providedKey) return false;
+  const a = Buffer.from(String(ADMIN_NOTIFY_KEY), "utf8");
+  const b = Buffer.from(String(providedKey), "utf8");
+  if (a.length !== b.length) return false;
+  return nodeCrypto.timingSafeEqual(a, b);
+}
+
+app.get("/api/push/public-key", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({
+    success: true,
+    configured: webPushReady,
+    publicKey: webPushReady ? VAPID_PUBLIC_KEY : ""
+  });
+});
+
+app.post("/api/push/subscribe", async (req, res) => {
+  try {
+    const sub = req.body?.subscription || req.body;
+    if (
+      !sub ||
+      typeof sub.endpoint !== "string" ||
+      !sub.endpoint.startsWith("https://") ||
+      !sub.keys?.p256dh ||
+      !sub.keys?.auth
+    ) {
+      return res.status(400).json({ success: false, error: "Invalid push subscription payload" });
+    }
+    const userId = await resolveUserId(req);
+    await savePushSubscription(sub, userId, req.headers["user-agent"] || "");
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/push/unsubscribe", async (req, res) => {
+  try {
+    const endpoint = req.body?.endpoint;
+    if (endpoint && typeof endpoint === "string") {
+      await deletePushSubscription(endpoint);
+    }
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get("/api/notifications", async (req, res) => {
+  try {
+    const force = req.query.refresh === "1";
+    await syncAutoReleaseNotifications(force);
+    const notifications = await loadNotificationsFromStore(25);
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      success: true,
+      notifications,
+      pushConfigured: webPushReady
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/notifications/test-self", async (req, res) => {
+  try {
+    if (!webPushReady || !webpush) {
+      return res.status(503).json({ success: false, error: "Web Push keys not configured on server" });
+    }
+    const sub = req.body?.subscription;
+    if (!sub || !sub.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) {
+      return res.status(400).json({ success: false, error: "Valid subscription required" });
+    }
+    const latest = (await loadNotificationsFromStore(1))[0];
+    const sampleNotif = latest || {
+      id: `test_${Date.now()}`,
+      kind: "announcement",
+      title: "MelodySphere Alerts Active!",
+      body: "You will now receive alerts for new songs, albums & playlists.",
+      image: "https://www.melodysphere.online/icon-192.png",
+      target_type: "none"
+    };
+    await webpush.sendNotification(sub, buildPushPayload(sampleNotif), { TTL: 300 });
+    res.json({ success: true });
+  } catch (err) {
+    if (err && (err.statusCode === 404 || err.statusCode === 410) && req.body?.subscription?.endpoint) {
+      await deletePushSubscription(req.body.subscription.endpoint);
+    }
+    res.status(500).json({ success: false, error: err.message || "Push test failed" });
+  }
+});
+
+app.post("/api/notifications/broadcast", async (req, res) => {
+  try {
+    const providedKey = req.headers["x-admin-key"] || req.body?.adminKey || "";
+    if (!verifyAdminNotifyKey(providedKey)) {
+      return res.status(401).json({ success: false, error: "Invalid Admin Notification Key" });
+    }
+
+    const title = String(req.body?.title || "").trim().slice(0, 140);
+    const body = String(req.body?.body || "").trim().slice(0, 260);
+    if (!title) {
+      return res.status(400).json({ success: false, error: "Notification title is required" });
+    }
+
+    const allowedKinds = new Set(["album", "playlist", "song", "announcement"]);
+    const kind = allowedKinds.has(req.body?.kind) ? req.body.kind : "announcement";
+    const allowedTargets = new Set(["album", "playlist", "song", "none"]);
+    const targetType = allowedTargets.has(req.body?.targetType) ? req.body.targetType : "none";
+
+    const notif = {
+      id: `bc_${Date.now()}_${nodeCrypto.randomBytes(3).toString("hex")}`,
+      kind,
+      title,
+      body: body || "Tap to listen on MelodySphere",
+      image: upgradeSaavnImg(String(req.body?.image || "").trim()),
+      target_type: targetType,
+      target_id: String(req.body?.targetId || "").trim().slice(0, 100),
+      target_title: String(req.body?.targetTitle || title).trim().slice(0, 140),
+      target_artist: String(req.body?.targetArtist || "").trim().slice(0, 140),
+      created_at: new Date().toISOString()
+    };
+
+    await insertNewNotifications([notif]);
+    const pushResult = await sendWebPushToAll(notif);
+
+    res.json({
+      success: true,
+      notification: notif,
+      pushResult
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Lightweight 20-byte ping endpoint for real-time network latency meter
 app.get("/api/ping", (req, res) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");

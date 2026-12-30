@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useUI, APP_THEMES } from '../context/UIContext';
 import { useAuth } from '../context/AuthContext';
 import NetworkMeter from './NetworkMeter';
+import NotificationBell from './NotificationBell';
 
 export default function Header() {
   const { currentView, setCurrentView, openModal, theme, setTheme, showToast, isAppInstalled } = useUI();
@@ -35,6 +36,7 @@ export default function Header() {
             </div>
             <div className="header-actions-group">
               <NetworkMeter />
+              <NotificationBell />
               {!isAppInstalled && (
                 <button
                   id="pwaInstallBtn"
