@@ -2535,35 +2535,36 @@ input[type="range"].custom-slider::-moz-range-thumb {
     }
 
     .pwa-header-btn {
-        padding: 4px 7px !important;
+        padding: 4px 8px !important;
         font-size: 10.5px !important;
         border-radius: 20px !important;
-        gap: 3px !important;
+        gap: 4px !important;
         margin-left: 0 !important;
-        height: 26px !important;
+        height: 28px !important;
         white-space: nowrap !important;
         flex-shrink: 0 !important;
     }
 
     .pwa-theme-label {
-        display: none !important;
+        display: inline !important;
     }
 
     .header-theme-btn {
-        width: 26px !important;
-        padding: 0 !important;
+        width: auto !important;
+        min-width: 62px !important;
+        padding: 4px 10px !important;
         justify-content: center !important;
     }
 
     .header-auth-btn {
-        max-width: 82px !important;
+        max-width: 76px !important;
     }
 
     .header-auth-name {
         overflow: hidden !important;
         text-overflow: ellipsis !important;
         white-space: nowrap !important;
-        max-width: 54px !important;
+        max-width: 48px !important;
         display: inline-block !important;
     }
 
@@ -3479,7 +3480,7 @@ input[type="range"].custom-slider::-moz-range-thumb {
 
     .navbar .container,
     .navbar-container {
-        padding: 0 8px !important;
+        padding: 0 6px !important;
         padding-bottom: 0 !important;
     }
 
@@ -3488,47 +3489,48 @@ input[type="range"].custom-slider::-moz-range-thumb {
     }
 
     .logo {
-        font-size: 14.5px !important;
+        font-size: clamp(12.2px, 3.35vw, 14.5px) !important;
     }
 
     .logo i {
-        font-size: 13px !important;
-        margin-right: 3px !important;
+        font-size: 11.5px !important;
+        margin-right: 2px !important;
     }
 
     .header-actions-group {
-        gap: 3px !important;
+        gap: 2.5px !important;
     }
 
     .pwa-header-btn {
-        padding: 3px 6px !important;
-        font-size: 10px !important;
-        height: 24px !important;
-        gap: 3px !important;
+        padding: 3px 5.5px !important;
+        font-size: 9.5px !important;
+        height: 27px !important;
+        gap: 2.5px !important;
     }
 
     .header-theme-btn {
-        width: 24px !important;
-        min-width: 24px !important;
-        padding: 0 !important;
+        width: auto !important;
+        min-width: 52px !important;
+        padding: 3px 7px !important;
+        justify-content: center !important;
     }
 
     .net-speed-pill {
-        padding: 3px 5px !important;
-        gap: 3px !important;
+        padding: 3px 4.5px !important;
+        gap: 2.5px !important;
     }
 
     .net-speed-dot {
-        width: 5.5px !important;
-        height: 5.5px !important;
+        width: 5px !important;
+        height: 5px !important;
     }
 
     .header-auth-btn {
-        max-width: 74px !important;
+        max-width: 60px !important;
     }
 
     .header-auth-name {
-        max-width: 46px !important;
+        max-width: 35px !important;
     }
 
     .nav-links {
