@@ -72,8 +72,29 @@ const BROWSE_MOODS = [
   { label: 'Party Anthems', query: 'Bollywood Party Dance', type: 'playlist', icon: 'fa-bolt', gradient: 'linear-gradient(135deg, #f97316 0%, #eab308 100%)' },
 ];
 
+const CURATED_ARTIST_STYLES = [
+  { name: 'KK', tag: 'Evergreen Soul', icon: 'fa-heart', accent: '#00f2fe' },
+  { name: 'Atif Aslam', tag: 'Romantic & OST', icon: 'fa-music', accent: '#ff0844' },
+  { name: 'Rahat Fateh Ali Khan', tag: 'Sufi & Qawwali', icon: 'fa-mosque', accent: '#10b981' },
+  { name: 'Kishore Kumar', tag: 'Golden Classic', icon: 'fa-record-vinyl', accent: '#fbbf24' },
+  { name: 'Lata Mangeshkar', tag: 'Timeless Legend', icon: 'fa-star', accent: '#ec4899' },
+  { name: 'Diljit Dosanjh', tag: 'Punjabi Pop', icon: 'fa-drum', accent: '#f97316' },
+  { name: 'Anuv Jain', tag: 'Indie Acoustic', icon: 'fa-guitar', accent: '#a855f7' },
+  { name: 'Talwiinder', tag: 'Modern Vibe', icon: 'fa-bolt', accent: '#38bdf8' },
+  { name: 'Pawan Singh', tag: 'Bhojpuri Star', icon: 'fa-fire', accent: '#ef4444' },
+  { name: 'Khesari Lal Yadav', tag: 'Bhojpuri Viral', icon: 'fa-microphone', accent: '#f59e0b' },
+  { name: 'Anupam Roy', tag: 'Bengali Indie', icon: 'fa-compact-disc', accent: '#22c55e' },
+  { name: 'Alka Yagnik', tag: '90s Melody', icon: 'fa-headphones', accent: '#f472b6' },
+];
+
 export default function SearchView() {
   const [spotlightArtists, setSpotlightArtists] = useState([]);
+  const [featuredPlaylists, setFeaturedPlaylists] = useState([]);
+  const [trendingAlbums, setTrendingAlbums] = useState([]);
+  const [popularTracks, setPopularTracks] = useState([]);
+  const [visibleSearchTracks, setVisibleSearchTracks] = useState(8);
+  const [visibleSearchAlbums, setVisibleSearchAlbums] = useState(8);
+  const [visibleSearchPlaylists, setVisibleSearchPlaylists] = useState(8);
   const [activeTab, setActiveTab] = useState('track'); // 'track' | 'artist' | 'album' | 'playlist'
   const [artistQuery, setArtistQuery] = useState('');
   const [trackQuery, setTrackQuery] = useState('');
@@ -97,7 +118,7 @@ export default function SearchView() {
   const [listeningTab, setListeningTab] = useState(null);
   const [recognizingTab, setRecognizingTab] = useState(null);
 
-  const { playMusic, addToQueue, startRadio, currentTrack, isPlaying, pauseMusic, resumeMusic } = usePlayer();
+  const { playMusic, addToQueue, startRadio, currentTrack, isPlaying, isLoading: isPlayerLoading, pauseMusic, resumeMusic } = usePlayer();
   const { isTrackLiked, toggleTrackLike } = useLibrary();
   const { openModal, showToast, pendingArtistSearch, setPendingArtistSearch } = useUI();
   const { user, accessToken, authReady } = useAuth();
@@ -234,7 +255,7 @@ export default function SearchView() {
     }
   }, [pendingArtistSearch]);
 
-  // Load spotlight artists cleanly once for empty-state discovery
+  // Load spotlight artists + featured playlists/albums/tracks once for tab-specific discovery
   useEffect(() => {
     let cancelled = false;
     fetch('/api/charts')
@@ -246,6 +267,18 @@ export default function SearchView() {
         }
       })
       .catch(() => {});
+
+    fetch('/api/saavn/featured')
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled && data.success) {
+          setFeaturedPlaylists(Array.isArray(data.playlists) ? data.playlists : []);
+          setTrendingAlbums(Array.isArray(data.albums) ? data.albums : []);
+          setPopularTracks(Array.isArray(data.popularSongs) ? data.popularSongs : []);
+        }
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
@@ -1040,9 +1073,331 @@ export default function SearchView() {
         )}
       </div>
 
-      {/* Empty-State Discovery Hub (Trending Searches, Mood Categories & Quick Artists) */}
+      {/* Empty-State Discovery Hub (Tailored per Search Tab) */}
       {!isLoading && !resultsData && (
         <div className="search-discovery-hub" id="searchDiscoverySection">
+          {/* TRACK TAB: Popular Tracks */}
+          {activeTab === 'track' && popularTracks.length > 0 && (() => {
+            const visibleTracks = popularTracks.slice(0, visibleSearchTracks);
+            const popularTrackQueue = popularTracks.map((s) => ({
+              track: s.title,
+              artist: s.artist || 'Unknown Artist',
+              image: s.image || '',
+              id: s.id || '',
+            }));
+            return (
+              <div className="music-section search-discovery-block" id="searchPopularTracksSection">
+                <div className="section-header" style={{ marginBottom: '14px', paddingBottom: '10px' }}>
+                  <div className="section-title" style={{ fontSize: '17px' }}>
+                    <i className="fas fa-fire" style={{ color: 'var(--neon-pink)' }}></i> Popular Tracks
+                  </div>
+                </div>
+                <div className="track-results-grid" id="searchPopularTracksGrid">
+                  {visibleTracks.map((song, idx) => {
+                    const isThis = isTrackPlayingMatch(currentTrack, { id: song.id, track: song.title, artist: song.artist });
+                    const liked = isTrackLiked(song.title, song.artist);
+                    const songImg =
+                      song.image ||
+                      'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
+                    return (
+                      <div
+                        key={song.id || `${song.title}-${idx}`}
+                        className={`track-item ${isThis && isPlaying ? 'track-item-playing' : ''}`}
+                      >
+                        <div
+                          className="track-thumbnail-wrap"
+                          onClick={() => {
+                            if (isThis) {
+                              if (isPlaying || isPlayerLoading) pauseMusic();
+                              else resumeMusic();
+                            } else {
+                              playMusic(song.title, song.artist, songImg, popularTrackQueue, idx);
+                            }
+                          }}
+                        >
+                          <img
+                            src={songImg}
+                            className="track-thumbnail-img"
+                            alt={song.title}
+                            onError={(e) => {
+                              e.target.onerror = null;
+                              e.target.src = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
+                            }}
+                          />
+                        </div>
+                        <div
+                          className="track-info"
+                          onClick={() => {
+                            if (isThis) {
+                              if (isPlaying || isPlayerLoading) pauseMusic();
+                              else resumeMusic();
+                            } else {
+                              playMusic(song.title, song.artist, songImg, popularTrackQueue, idx);
+                            }
+                          }}
+                        >
+                          <div className="track-name">
+                            <span>{idx + 1}. {song.title}</span>
+                          </div>
+                          <div className="track-stats">
+                            <i className="fas fa-microphone"></i> {song.artist}
+                          </div>
+                        </div>
+                        <div className="track-actions">
+                          <i
+                            className={`${liked ? 'fas' : 'far'} fa-heart`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleTrackLike(song.title, song.artist, songImg);
+                            }}
+                            style={{ color: liked ? 'var(--neon-pink)' : 'var(--text-muted)', cursor: 'pointer', fontSize: '17px' }}
+                            title={liked ? 'Unlike' : 'Like Song'}
+                          ></i>
+                          <i
+                            className="fas fa-plus"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openModal('addToPl', { track: song.title, artist: song.artist, image: songImg });
+                            }}
+                            style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '15px' }}
+                            title="Add to Playlist"
+                          ></i>
+                          <i
+                            className="fas fa-list-ol"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              addToQueue({ track: song.title, artist: song.artist, image: songImg, id: song.id || '' });
+                            }}
+                            style={{ color: 'var(--text-muted)', cursor: 'pointer', fontSize: '14px' }}
+                            title="Add to Queue"
+                          ></i>
+                          <div
+                            className="track-play"
+                            onClick={() => {
+                              if (isThis) {
+                                if (isPlaying || isPlayerLoading) pauseMusic();
+                                else resumeMusic();
+                              } else {
+                                playMusic(song.title, song.artist, songImg, popularTrackQueue, idx);
+                              }
+                            }}
+                            title={isThis && isPlaying ? 'Pause' : isThis && isPlayerLoading ? 'Loading...' : 'Play'}
+                          >
+                            <i className={isThis && isPlayerLoading ? 'fas fa-spinner fa-spin' : isThis && isPlaying ? 'fas fa-pause' : 'fas fa-play'}></i>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {popularTracks.length > visibleSearchTracks && (
+                  <div className="load-more-wrap" style={{ display: 'flex', marginTop: '18px' }}>
+                    <button
+                      type="button"
+                      className="load-more-btn"
+                      onClick={() => setVisibleSearchTracks((prev) => prev + 8)}
+                    >
+                      <span>Load More Popular Tracks</span>
+                      <i className="fas fa-chevron-down"></i>
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* ALBUM TAB: Iconic & Trending Albums (replaces Popular Artists) */}
+          {activeTab === 'album' && trendingAlbums.length > 0 && (
+            <div className="music-section search-discovery-block" id="searchTrendingAlbumsSection">
+              <div className="section-header" style={{ marginBottom: '14px', paddingBottom: '10px' }}>
+                <div className="section-title" style={{ fontSize: '17px' }}>
+                  <i className="fas fa-compact-disc" style={{ color: 'var(--neon-cyan)' }}></i> Iconic &amp; Trending Albums
+                </div>
+              </div>
+              <div className="collection-grid" id="searchTrendingAlbumsGrid">
+                {trendingAlbums.slice(0, visibleSearchAlbums).map((alb, idx) => (
+                  <div
+                    key={alb.id || idx}
+                    className="collection-card"
+                    onClick={() =>
+                      openModal('collection', {
+                        type: 'album',
+                        id: alb.id,
+                        title: alb.title,
+                        artist: alb.artist,
+                        image: alb.image,
+                      })
+                    }
+                  >
+                    <div className="collection-cover-wrap">
+                      <img
+                        src={alb.image || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=500&auto=format&fit=crop&q=60'}
+                        className="collection-cover-img"
+                        alt={alb.title}
+                        onError={(e) => {
+                          e.target.src = 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=500&auto=format&fit=crop&q=60';
+                        }}
+                      />
+                      <span className="collection-type-badge">{alb.category || 'Album'}</span>
+                      <div className="collection-hover-play">
+                        <i className="fas fa-play"></i>
+                      </div>
+                    </div>
+                    <div className="collection-card-title">{alb.title}</div>
+                    <div className="collection-card-subtitle">{alb.artist}</div>
+                    <div className="collection-card-footer">
+                      <span>{alb.year || 'Hit Album'}</span>
+                      <span style={{ color: 'var(--neon-cyan)' }}>
+                        <i className="fas fa-compact-disc"></i> View
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {trendingAlbums.length > visibleSearchAlbums && (
+                <div className="load-more-wrap" style={{ display: 'flex', marginTop: '18px' }}>
+                  <button
+                    type="button"
+                    className="load-more-btn"
+                    onClick={() => setVisibleSearchAlbums((prev) => prev + 8)}
+                  >
+                    <span>Load More Albums</span>
+                    <i className="fas fa-chevron-down"></i>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* PLAYLIST TAB: Featured & Trending Playlists (replaces Popular Artists) */}
+          {activeTab === 'playlist' && featuredPlaylists.length > 0 && (
+            <div className="music-section search-discovery-block" id="searchFeaturedPlaylistsSection">
+              <div className="section-header" style={{ marginBottom: '14px', paddingBottom: '10px' }}>
+                <div className="section-title" style={{ fontSize: '17px' }}>
+                  <i className="fas fa-list-ul" style={{ color: 'var(--neon-pink)' }}></i> Featured &amp; Trending Playlists
+                </div>
+              </div>
+              <div className="collection-grid" id="searchFeaturedPlaylistsGrid">
+                {featuredPlaylists.slice(0, visibleSearchPlaylists).map((pl, idx) => (
+                  <div
+                    key={pl.id || idx}
+                    className="collection-card"
+                    onClick={() =>
+                      openModal('collection', {
+                        type: 'playlist',
+                        id: pl.id,
+                        title: pl.title,
+                        image: pl.image,
+                      })
+                    }
+                  >
+                    <div className="collection-cover-wrap">
+                      <img
+                        src={pl.image || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60'}
+                        className="collection-cover-img"
+                        alt={pl.title}
+                        onError={(e) => {
+                          e.target.src = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=500&auto=format&fit=crop&q=60';
+                        }}
+                      />
+                      <span
+                        className="collection-type-badge"
+                        style={{ color: 'var(--neon-pink)', borderColor: 'rgba(255,8,68,0.3)' }}
+                      >
+                        {pl.category || 'Playlist'}
+                      </span>
+                      <div className="collection-hover-play">
+                        <i className="fas fa-play"></i>
+                      </div>
+                    </div>
+                    <div className="collection-card-title">{pl.title}</div>
+                    <div className="collection-card-subtitle">{pl.count || 30} Tracks • Curated</div>
+                    <div className="collection-card-footer">
+                      <span>Curated Mix</span>
+                      <span style={{ color: 'var(--neon-pink)' }}>
+                        <i className="fas fa-play"></i> Play
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {featuredPlaylists.length > visibleSearchPlaylists && (
+                <div className="load-more-wrap" style={{ display: 'flex', marginTop: '18px' }}>
+                  <button
+                    type="button"
+                    className="load-more-btn"
+                    onClick={() => setVisibleSearchPlaylists((prev) => prev + 8)}
+                  >
+                    <span>Load More Playlists</span>
+                    <i className="fas fa-chevron-down"></i>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ARTIST TAB ONLY: Popular Artists + Iconic Legends & Regional Stars */}
+          {activeTab === 'artist' && spotlightArtists.length > 0 && (
+            <div className="music-section search-discovery-block" id="searchPopularArtistsSection">
+              <div className="section-header" style={{ marginBottom: '14px', paddingBottom: '10px' }}>
+                <div className="section-title" style={{ fontSize: '17px' }}>
+                  <i className="fas fa-microphone-alt" style={{ color: 'var(--neon-cyan)' }}></i> Popular Artists
+                </div>
+              </div>
+              <div className="search-artists-strip">
+                {spotlightArtists.map((a) => (
+                  <button
+                    key={a.name}
+                    type="button"
+                    className="search-artist-pill"
+                    onClick={() => triggerQuickSearch(a.name, 'artist')}
+                  >
+                    <img
+                      src={a.image || 'https://via.placeholder.com/120?text=Artist'}
+                      alt={a.name}
+                      onError={(e) => {
+                        e.target.onerror = null;
+                        e.target.src = 'https://via.placeholder.com/120?text=Artist';
+                      }}
+                    />
+                    <span className="search-artist-pill-name">{a.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'artist' && (
+            <div className="music-section search-discovery-block" id="searchCuratedArtistsSection">
+              <div className="section-header" style={{ marginBottom: '14px', paddingBottom: '10px' }}>
+                <div className="section-title" style={{ fontSize: '17px' }}>
+                  <i className="fas fa-star" style={{ color: 'var(--neon-pink)' }}></i> Legends, Indie &amp; Regional Stars
+                </div>
+              </div>
+              <div className="curated-artists-grid">
+                {CURATED_ARTIST_STYLES.filter(
+                  (ca) => !spotlightArtists.some((sa) => (sa.name || '').toLowerCase() === ca.name.toLowerCase())
+                ).map((ca) => (
+                  <button
+                    key={ca.name}
+                    type="button"
+                    className="curated-artist-card"
+                    onClick={() => triggerQuickSearch(ca.name, 'artist')}
+                  >
+                    <span className="curated-artist-icon" style={{ color: ca.accent, borderColor: `${ca.accent}44` }}>
+                      <i className={`fas ${ca.icon}`}></i>
+                    </span>
+                    <span className="curated-artist-meta">
+                      <span className="curated-artist-name">{ca.name}</span>
+                      <span className="curated-artist-tag">{ca.tag}</span>
+                    </span>
+                    <i className="fas fa-chevron-right curated-artist-arrow"></i>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Trending Quick Searches */}
           <div className="music-section search-discovery-block">
             <div className="section-header" style={{ marginBottom: '14px', paddingBottom: '10px' }}>
@@ -1088,37 +1443,6 @@ export default function SearchView() {
               ))}
             </div>
           </div>
-
-          {/* Quick Artist Spotlights */}
-          {spotlightArtists.length > 0 && (
-            <div className="music-section search-discovery-block">
-              <div className="section-header" style={{ marginBottom: '14px', paddingBottom: '10px' }}>
-                <div className="section-title" style={{ fontSize: '17px' }}>
-                  <i className="fas fa-microphone-alt" style={{ color: 'var(--neon-cyan)' }}></i> Popular Artists
-                </div>
-              </div>
-              <div className="search-artists-strip">
-                {spotlightArtists.map((a) => (
-                  <button
-                    key={a.name}
-                    type="button"
-                    className="search-artist-pill"
-                    onClick={() => triggerQuickSearch(a.name, 'artist')}
-                  >
-                    <img
-                      src={a.image || 'https://via.placeholder.com/120?text=Artist'}
-                      alt={a.name}
-                      onError={(e) => {
-                        e.target.onerror = null;
-                        e.target.src = 'https://via.placeholder.com/120?text=Artist';
-                      }}
-                    />
-                    <span className="search-artist-pill-name">{a.name}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       )}
 
