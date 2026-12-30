@@ -1325,23 +1325,45 @@ input:-webkit-autofill:active {
     transform: scale(1.15) !important;
 }
 
-.player-buttons .ctrl-sub-btn {
+.player-buttons .ctrl-sub-btn,
+.now-playing-modal-controls .ctrl-sub-btn {
     cursor: pointer;
     font-size: 15px;
-    color: rgba(255,255,255,0.45);
-    transition: all 0.2s;
+    color: rgba(255,255,255,0.42);
+    transition: all 0.2s ease;
     flex-shrink: 0;
-    padding: 4px;
+    padding: 5px;
+    border-radius: 50%;
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
-.player-buttons .ctrl-sub-btn:hover {
+.player-buttons .ctrl-sub-btn:hover,
+.now-playing-modal-controls .ctrl-sub-btn:hover {
     color: rgba(255,255,255,0.95);
-    transform: scale(1.15);
+    transform: scale(1.12);
 }
 
-.player-buttons .ctrl-sub-btn.active {
-    color: var(--neon-cyan);
-    filter: drop-shadow(0 0 8px rgba(0, 242, 254, 0.7));
+.player-buttons .ctrl-sub-btn.active,
+.player-buttons .repeat-wrapper.active,
+.player-buttons .repeat-wrapper.active .ctrl-sub-btn,
+.now-playing-modal-controls .ctrl-sub-btn.active,
+.now-playing-modal-controls .repeat-wrapper.active,
+.now-playing-modal-controls .repeat-wrapper.active .ctrl-sub-btn {
+    color: var(--neon-cyan) !important;
+    filter: drop-shadow(0 0 8px color-mix(in srgb, var(--neon-cyan) 70%, transparent));
+}
+
+.player-buttons > .ctrl-sub-btn.active,
+.player-buttons .repeat-wrapper.active,
+.now-playing-modal-controls > .ctrl-sub-btn.active,
+.now-playing-modal-controls .repeat-wrapper.active {
+    background: color-mix(in srgb, var(--neon-cyan) 18%, rgba(255, 255, 255, 0.04)) !important;
+    box-shadow: inset 0 0 0 1.25px color-mix(in srgb, var(--neon-cyan) 55%, transparent), 0 0 12px color-mix(in srgb, var(--neon-cyan) 35%, transparent) !important;
+    border-radius: 50% !important;
 }
 
 .repeat-wrapper {
@@ -1350,6 +1372,15 @@ input:-webkit-autofill:active {
     align-items: center;
     justify-content: center;
     cursor: pointer;
+    color: rgba(255,255,255,0.42);
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    transition: all 0.2s ease;
+}
+
+.repeat-wrapper.active.repeat-one {
+    box-shadow: inset 0 0 0 1.5px var(--neon-cyan), 0 0 14px color-mix(in srgb, var(--neon-cyan) 48%, transparent) !important;
 }
 
 .repeat-badge {
@@ -3289,7 +3320,7 @@ input[type="range"].custom-slider::-moz-range-thumb {
     .player-buttons .ctrl-sub-btn,
     .repeat-wrapper {
         font-size: 14px !important;
-        color: rgba(255, 255, 255, 0.6) !important;
+        color: rgba(255, 255, 255, 0.45);
         width: 30px !important;
         height: 30px !important;
         display: flex !important;
@@ -5871,6 +5902,40 @@ body.player-active .modal-overlay.lyrics-party-overlay,
     border-color: var(--neon-cyan);
     box-shadow: 0 0 14px rgba(0, 242, 254, 0.25);
     transform: translateY(-1px);
+}
+
+.smart-mix-shuffle-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.smart-mix-shuffle-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.35);
+    color: #fff;
+}
+
+.smart-mix-shuffle-btn.active {
+    background: color-mix(in srgb, var(--neon-cyan) 22%, rgba(12, 16, 28, 0.72));
+    border: 1.5px solid var(--neon-cyan);
+    color: var(--neon-cyan);
+    font-weight: 700;
+    box-shadow: 0 0 16px color-mix(in srgb, var(--neon-cyan) 38%, transparent);
+}
+
+.smart-mix-shuffle-btn.active:hover {
+    background: color-mix(in srgb, var(--neon-cyan) 30%, rgba(12, 16, 28, 0.78));
+    color: var(--neon-cyan);
+}
+
+.mix-shuffle-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--neon-cyan);
+    box-shadow: 0 0 8px var(--neon-cyan);
+    flex-shrink: 0;
 }
 
 .yt-link {

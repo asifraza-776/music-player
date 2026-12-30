@@ -36,6 +36,8 @@ export default function ExploreView() {
     addToQueue,
     currentTrack,
     isPlaying,
+    isShuffle,
+    setShuffleEnabled,
     playbackSource,
     pauseMusic,
     resumeMusic,
@@ -196,9 +198,26 @@ export default function ExploreView() {
         return;
       }
     }
-    const list = shuffleFirst ? [...smartMixPool].sort(() => Math.random() - 0.5) : smartMixPool;
+    const shouldShuffle = shuffleFirst || isShuffle;
+    const list = shouldShuffle ? [...smartMixPool].sort(() => Math.random() - 0.5) : smartMixPool;
     const queue = list.map((s) => ({ track: s.title, artist: s.artist, image: s.image || '', id: s.id || '' }));
     playMusic(queue[0].track, queue[0].artist, queue[0].image, queue, 0);
+  };
+
+  const handleSmartMixShuffleToggle = () => {
+    if (smartMixPool.length === 0) return;
+    if (!isShuffle) {
+      setShuffleEnabled(true);
+      if (!isSmartMixTrackActive) {
+        handlePlaySmartMix(true);
+        showToast?.('Shuffle ON • Playing Mix', '', 'info');
+      } else {
+        showToast?.('Shuffle ON', 'Next mix tracks will play randomly', 'info');
+      }
+    } else {
+      setShuffleEnabled(false);
+      showToast?.('Shuffle OFF', 'Mix will play in order', 'info');
+    }
   };
 
   const handleCategoryChange = (cat) => {
@@ -561,8 +580,15 @@ export default function ExploreView() {
                   <i className={`fas ${isSmartMixPlaying ? 'fa-pause' : 'fa-play'}`}></i>{' '}
                   {isSmartMixPlaying ? 'Pause Mix' : isSmartMixTrackActive ? 'Resume Mix' : 'Play Mix'}
                 </button>
-                <button type="button" className="mini-action-btn" onClick={() => handlePlaySmartMix(true)}>
-                  <i className="fas fa-random"></i> Shuffle
+                <button
+                  type="button"
+                  className={`mini-action-btn smart-mix-shuffle-btn ${isShuffle ? 'active' : ''}`}
+                  aria-pressed={isShuffle}
+                  onClick={handleSmartMixShuffleToggle}
+                  title={isShuffle ? 'Shuffle is ON (click to turn OFF)' : 'Shuffle Mix (click to turn ON)'}
+                >
+                  <i className="fas fa-random"></i> {isShuffle ? 'Shuffle On' : 'Shuffle'}
+                  {isShuffle && <span className="mix-shuffle-dot" aria-hidden="true"></span>}
                 </button>
               </div>
             </div>

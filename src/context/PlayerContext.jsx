@@ -1540,6 +1540,20 @@ export function PlayerProvider({ children }) {
     }
   }, [isMuted, changeVolume]);
 
+  const setShuffleEnabled = useCallback((enabled) => {
+    const next = Boolean(enabled);
+    setIsShuffle(next);
+    const queue = playlistQueueRef.current;
+    const currentIdx = currentTrackIndexRef.current;
+    if (next && queue.length > 0) {
+      unplayedShuffleIndicesRef.current = queue
+        .map((_, i) => i)
+        .filter((i) => i !== currentIdx);
+    } else {
+      unplayedShuffleIndicesRef.current = [];
+    }
+  }, []);
+
   const toggleShuffle = useCallback(() => {
     setIsShuffle((prev) => {
       const next = !prev;
@@ -1830,6 +1844,7 @@ export function PlayerProvider({ children }) {
         changeVolume,
         toggleMute,
         toggleShuffle,
+        setShuffleEnabled,
         toggleRepeat,
         closePlayer,
       }}

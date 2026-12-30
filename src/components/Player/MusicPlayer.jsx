@@ -324,7 +324,7 @@ export default function MusicPlayer() {
                 className={`fas fa-random ctrl-sub-btn ${isShuffle ? 'active' : ''}`}
                 id="shuffleBtn"
                 onClick={handleShuffleToggle}
-                style={{ color: isShuffle ? 'var(--neon-cyan)' : 'inherit' }}
+                aria-pressed={isShuffle}
                 title={isShuffle ? 'Shuffle On (S)' : 'Shuffle Off (S)'}
               ></i>
               <i
@@ -346,11 +346,11 @@ export default function MusicPlayer() {
                 title="Next (Shift+Right)"
               ></i>
               <div
-                className="repeat-wrapper"
+                className={`repeat-wrapper ${repeatMode !== 'off' ? 'active' : ''} ${repeatMode === 'one' ? 'repeat-one' : ''}`}
                 id="repeatWrap"
                 onClick={handleRepeatToggle}
+                aria-pressed={repeatMode !== 'off'}
                 title={repeatMode === 'off' ? 'Repeat Off (R)' : repeatMode === 'all' ? 'Repeat: All (R)' : 'Repeat: One (R)'}
-                style={{ color: repeatMode !== 'off' ? 'var(--neon-cyan)' : 'inherit' }}
               >
                 <i className={`fas fa-redo ctrl-sub-btn ${repeatMode !== 'off' ? 'active' : ''}`} id="repeatBtn"></i>
                 <span className="repeat-badge" id="repeatBadge" style={{ display: repeatMode === 'one' ? 'flex' : 'none' }}>

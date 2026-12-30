@@ -386,8 +386,9 @@ export default function NowPlayingModal() {
                 toggleShuffle();
                 showToast?.(!isShuffle ? 'Shuffle ON' : 'Shuffle OFF', '', 'info');
               }}
-              style={{ color: isShuffle ? 'var(--neon-cyan)' : 'var(--text-muted)', cursor: 'pointer', fontSize: '18px' }}
-              title="Shuffle"
+              aria-pressed={isShuffle}
+              style={{ cursor: 'pointer', fontSize: '18px' }}
+              title={isShuffle ? 'Shuffle On' : 'Shuffle Off'}
             ></i>
             <i
               className="fas fa-step-backward ctrl-btn"
@@ -410,7 +411,7 @@ export default function NowPlayingModal() {
               title="Next"
             ></i>
             <div
-              className="repeat-wrapper"
+              className={`repeat-wrapper ${repeatMode !== 'off' ? 'active' : ''} ${repeatMode === 'one' ? 'repeat-one' : ''}`}
               onClick={() => {
                 toggleRepeat();
                 showToast?.(
@@ -419,8 +420,9 @@ export default function NowPlayingModal() {
                   'info'
                 );
               }}
-              style={{ color: repeatMode !== 'off' ? 'var(--neon-cyan)' : 'var(--text-muted)', cursor: 'pointer' }}
-              title="Repeat"
+              aria-pressed={repeatMode !== 'off'}
+              style={{ cursor: 'pointer' }}
+              title={repeatMode === 'off' ? 'Repeat Off' : repeatMode === 'all' ? 'Repeat: All' : 'Repeat: One'}
             >
               <i className={`fas fa-redo ctrl-sub-btn ${repeatMode !== 'off' ? 'active' : ''}`} style={{ fontSize: '18px' }}></i>
               {repeatMode === 'one' && (
