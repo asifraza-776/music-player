@@ -7356,6 +7356,93 @@ body.player-active .modal-overlay.lyrics-party-overlay,
     }
 }
 
+/* Carousel Controls & Slide Animation inside Spotlight */
+@keyframes spotlightSlideFade {
+    from {
+        opacity: 0.45;
+        transform: translateX(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.spotlight-slide-animate {
+    animation: spotlightSlideFade 0.28s ease-out;
+}
+
+.spotlight-carousel-bar {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 22px 12px;
+    gap: 12px;
+}
+
+.spotlight-dots {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.spotlight-dot {
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    border-radius: 999px;
+    border: none;
+    background: rgba(255, 255, 255, 0.28);
+    cursor: pointer;
+    transition: width 0.22s ease, background 0.22s ease;
+}
+
+.spotlight-dot.active {
+    width: 24px;
+    background: linear-gradient(90deg, var(--neon-cyan), var(--neon-pink));
+}
+
+.spotlight-slide-counter {
+    margin-left: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.68);
+}
+
+.spotlight-nav-arrows {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.spotlight-nav-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.spotlight-nav-btn:hover {
+    background: rgba(0, 242, 254, 0.2);
+    border-color: var(--neon-cyan);
+}
+
+@media (max-width: 720px) {
+    .spotlight-carousel-bar {
+        padding: 0 15px 11px;
+    }
+}
+
 
 
 

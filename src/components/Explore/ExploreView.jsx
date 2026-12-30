@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useUI } from '../../context/UIContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { useLibrary, userApiFetch } from '../../context/LibraryContext';
@@ -17,7 +17,10 @@ export default function ExploreView() {
   const [radioStations, setRadioStations] = useState([]);
   const [allPlaylists, setAllPlaylists] = useState([]);
   const [allAlbums, setAllAlbums] = useState([]);
-  const [spotlight, setSpotlight] = useState(null);
+  const [spotlights, setSpotlights] = useState([]);
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
+  const [spotlightHoverPaused, setSpotlightHoverPaused] = useState(false);
+  const spotlightTouchStartXRef = useRef(null);
   const [forYou, setForYou] = useState({ topPlayed: [], favoriteArtists: [] });
 
   const [visiblePopularCount, setVisiblePopularCount] = useState(8);
@@ -107,9 +110,16 @@ export default function ExploreView() {
         setOstSongs(data.ostSongs || []);
         setAllPlaylists(data.playlists || []);
         setAllAlbums(data.albums || []);
-        setSpotlight(data.spotlight || null);
+        const nextSpotlights = Array.isArray(data.spotlights) && data.spotlights.length > 0
+          ? data.spotlights
+          : data.spotlight
+          ? [data.spotlight]
+          : [];
+        setSpotlights(nextSpotlights);
+        setSpotlightIndex(0);
         prefetchTracks?.([
-          ...(data.spotlight?.songs || []).slice(0, 3),
+          ...(nextSpotlights[0]?.songs || []).slice(0, 3),
+          ...(nextSpotlights[1]?.songs || []).slice(0, 2),
           ...(data.popularSongs || []).slice(0, 4),
           ...(data.recentSongs || []).slice(0, 4),
           ...(data.reelsSongs || []).slice(0, 3),
@@ -493,17 +503,91 @@ export default function ExploreView() {
   const isTrackMatch = (title, artist = '', id = '') =>
     isTrackPlayingMatch(currentTrack, { id, track: title, artist });
 
-  const spotlightContext = spotlight?.id ? `spotlight:${spotlight.id}` : 'spotlight';
+  const activeSpotlights = useMemo(() => {
+    if (activeCategory === 'All') {
+      return spotlights.filter((s) => s && s.title);
+    }
+    const catSlides = [];
+    const catUpper = activeCategory.toUpperCase();
+    if (filteredPopular.length > 0) {
+      const topCatSong = filteredPopular[0];
+      catSlides.push({
+        type: 'song',
+        badge: `${catUpper} #1 HIT SONG`,
+        tagText: 'TOP HIT',
+        id: topCatSong.id || '',
+        title: topCatSong.title,
+        artist: topCatSong.artist || activeCategory,
+        year: '2026',
+        image: topCatSong.image || '',
+        category: activeCategory,
+        songs: filteredPopular.slice(0, 8),
+      });
+    }
+    if (filteredPlaylists.length > 0) {
+      const topCatPl = filteredPlaylists[0];
+      catSlides.push({
+        type: 'playlist',
+        badge: `${catUpper} PLAYLIST`,
+        tagText: 'PLAYLIST',
+        id: topCatPl.id,
+        title: topCatPl.title,
+        artist: `${topCatPl.count ? `${topCatPl.count} Tracks` : activeCategory}`,
+        year: '2026',
+        image: topCatPl.image || '',
+        category: activeCategory,
+        songs: [],
+      });
+    }
+    if (filteredAlbums.length > 0) {
+      const topCatAlb = filteredAlbums[0];
+      catSlides.push({
+        type: 'album',
+        badge: `${catUpper} ALBUM`,
+        tagText: 'ALBUM',
+        id: topCatAlb.id,
+        title: topCatAlb.title,
+        artist: topCatAlb.artist || activeCategory,
+        year: topCatAlb.year || '',
+        image: topCatAlb.image || '',
+        category: activeCategory,
+        songs: [],
+      });
+    }
+    return catSlides;
+  }, [activeCategory, spotlights, filteredPopular, filteredPlaylists, filteredAlbums]);
+
+  const safeSpotlightIdx = activeSpotlights.length > 0 ? spotlightIndex % activeSpotlights.length : 0;
+  const currentSpotlight = activeSpotlights[safeSpotlightIdx] || null;
+
+  useEffect(() => {
+    setSpotlightIndex(0);
+  }, [activeCategory]);
+
+  useEffect(() => {
+    if (isLoading || activeSpotlights.length <= 1 || spotlightHoverPaused) return;
+    const timer = setInterval(() => {
+      setSpotlightIndex((prev) => (prev + 1) % activeSpotlights.length);
+    }, 5500);
+    return () => clearInterval(timer);
+  }, [isLoading, activeSpotlights.length, spotlightHoverPaused]);
+
+  const spotlightContext = currentSpotlight?.id
+    ? `spotlight:${currentSpotlight.type}:${currentSpotlight.id}`
+    : `spotlight:${currentSpotlight?.type || 'all'}`;
   const isSpotlightTrackActive =
-    Boolean(spotlight && currentTrack) &&
+    Boolean(currentSpotlight && currentTrack) &&
     (activeQueueContext === spotlightContext ||
-      (Array.isArray(spotlight.songs) &&
-        spotlight.songs.some((s) => isTrackMatch(s.title, s.artist, s.id))));
+      (currentSpotlight.type === 'song' &&
+        isTrackMatch(currentSpotlight.title, currentSpotlight.artist, currentSpotlight.id)) ||
+      (Array.isArray(currentSpotlight.songs) &&
+        currentSpotlight.songs.length > 0 &&
+        currentSpotlight.songs.some((s) => isTrackMatch(s.title, s.artist, s.id))));
   const isSpotlightPlaying = isSpotlightTrackActive && isPlaying;
   const isSpotlightLoading = isSpotlightTrackActive && isPlayerLoading;
 
-  const handlePlaySpotlight = () => {
-    if (!spotlight || !Array.isArray(spotlight.songs) || spotlight.songs.length === 0) return;
+  const handlePlaySpotlight = async () => {
+    if (!currentSpotlight) return;
     if (isSpotlightPlaying || isSpotlightLoading) {
       pauseMusic();
       return;
@@ -512,24 +596,62 @@ export default function ExploreView() {
       resumeMusic();
       return;
     }
-    const queue = spotlight.songs.map((s) => ({
+    let tracks = Array.isArray(currentSpotlight.songs) ? currentSpotlight.songs : [];
+    if (tracks.length === 0 && (currentSpotlight.type === 'album' || currentSpotlight.type === 'playlist')) {
+      try {
+        const apiUrl =
+          currentSpotlight.type === 'album'
+            ? `/api/saavn/album?id=${encodeURIComponent(currentSpotlight.id || '')}&title=${encodeURIComponent(currentSpotlight.title || '')}&artist=${encodeURIComponent(currentSpotlight.artist || '')}`
+            : `/api/saavn/playlist?id=${encodeURIComponent(currentSpotlight.id || '')}&title=${encodeURIComponent(currentSpotlight.title || '')}`;
+        const res = await fetch(apiUrl);
+        const data = await res.json();
+        if (data.success && Array.isArray(data.songs) && data.songs.length > 0) {
+          tracks = data.songs;
+        }
+      } catch (e) {}
+    }
+    if (tracks.length === 0) {
+      handleOpenSpotlight();
+      return;
+    }
+    const queue = tracks.map((s) => ({
       track: s.title,
-      artist: s.artist || spotlight.artist || 'Various Artists',
-      image: s.image || spotlight.image || '',
+      artist: s.artist || currentSpotlight.artist || 'Various Artists',
+      image: s.image || currentSpotlight.image || '',
       id: s.id || '',
     }));
     playMusic(queue[0].track, queue[0].artist, queue[0].image, queue, 0, spotlightContext);
   };
 
   const handleOpenSpotlight = () => {
-    if (!spotlight) return;
-    openModal('collection', {
-      type: 'album',
-      id: spotlight.id,
-      title: spotlight.title,
-      artist: spotlight.artist,
-      image: spotlight.image,
-    });
+    if (!currentSpotlight) return;
+    if (currentSpotlight.type === 'album' || currentSpotlight.type === 'playlist') {
+      openModal('collection', {
+        type: currentSpotlight.type,
+        id: currentSpotlight.id,
+        title: currentSpotlight.title,
+        artist: currentSpotlight.artist,
+        image: currentSpotlight.image,
+      });
+    } else if (Array.isArray(currentSpotlight.songs) && currentSpotlight.songs.length > 0) {
+      openModal('collection', {
+        type: 'smartMix',
+        title: currentSpotlight.badge || 'New Drops',
+        subtitle: `${currentSpotlight.songs.length} Trending Tracks`,
+        image: currentSpotlight.image,
+        tracks: currentSpotlight.songs,
+      });
+    }
+  };
+
+  const handleSpotlightPrev = () => {
+    if (activeSpotlights.length <= 1) return;
+    setSpotlightIndex((prev) => (prev - 1 + activeSpotlights.length) % activeSpotlights.length);
+  };
+
+  const handleSpotlightNext = () => {
+    if (activeSpotlights.length <= 1) return;
+    setSpotlightIndex((prev) => (prev + 1) % activeSpotlights.length);
   };
 
   const handlePlaySong = (song, queue, idx) => {
@@ -666,52 +788,83 @@ export default function ExploreView() {
 
   return (
     <div id="exploreView">
-      {/* New Release Spotlight Hero Banner at Top of Explore */}
-      {!isLoading && activeCategory === 'All' && spotlight && spotlight.songs?.length > 0 && (
+      {/* New Release & Trending Spotlight Carousel at Top of Explore */}
+      {!isLoading && currentSpotlight && (
         <div
           id="newReleaseSpotlight"
           className={`spotlight-banner ${isSpotlightTrackActive ? 'spotlight-banner-active' : ''}`}
+          onMouseEnter={() => setSpotlightHoverPaused(true)}
+          onMouseLeave={() => setSpotlightHoverPaused(false)}
+          onTouchStart={(e) => {
+            spotlightTouchStartXRef.current = e.touches?.[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            const startX = spotlightTouchStartXRef.current;
+            const endX = e.changedTouches?.[0]?.clientX ?? null;
+            spotlightTouchStartXRef.current = null;
+            if (startX === null || endX === null) return;
+            const dx = endX - startX;
+            if (Math.abs(dx) > 45) {
+              if (dx < 0) handleSpotlightNext();
+              else handleSpotlightPrev();
+            }
+          }}
         >
-          {spotlight.image && (
+          {currentSpotlight.image && (
             <div
               className="spotlight-backdrop"
-              style={{ backgroundImage: `url("${spotlight.image}")` }}
+              style={{ backgroundImage: `url("${currentSpotlight.image}")` }}
               aria-hidden="true"
             />
           )}
-          <div className="spotlight-inner">
+          <div className="spotlight-inner spotlight-slide-animate" key={`${activeCategory}-${safeSpotlightIdx}-${currentSpotlight.id || currentSpotlight.title}`}>
             <div className="spotlight-left">
               <div
                 className="spotlight-cover-wrap"
                 onClick={handleOpenSpotlight}
-                title={`Open ${spotlight.title} Album`}
+                title={`Open ${currentSpotlight.title}`}
               >
                 <img
-                  src={spotlight.image || '/icon-192.png'}
-                  alt={spotlight.title}
+                  src={currentSpotlight.image || '/icon-192.png'}
+                  alt={currentSpotlight.title}
                   className="spotlight-cover-img"
                 />
                 <span className="spotlight-cover-pill">
-                  <i className="fas fa-fire"></i> NEW
+                  <i className="fas fa-fire"></i> {currentSpotlight.tagText || 'NEW'}
                 </span>
               </div>
               <div className="spotlight-meta">
                 <div className="spotlight-badge">
-                  <i className="fas fa-fire"></i> NEW RELEASE SPOTLIGHT {spotlight.year ? `• ${spotlight.year}` : ''}
+                  <i
+                    className={`fas ${
+                      currentSpotlight.type === 'playlist'
+                        ? 'fa-list-ul'
+                        : currentSpotlight.type === 'song'
+                        ? 'fa-music'
+                        : 'fa-fire'
+                    }`}
+                  ></i>{' '}
+                  {currentSpotlight.badge || 'NEW RELEASE SPOTLIGHT'}
+                  {currentSpotlight.year ? ` • ${currentSpotlight.year}` : ''}
                 </div>
                 <h2 className="spotlight-title" onClick={handleOpenSpotlight}>
-                  {spotlight.title}
+                  {currentSpotlight.title}
                 </h2>
                 <p className="spotlight-artist">
-                  {spotlight.artist} • {spotlight.songs.length} Tracks
+                  {currentSpotlight.artist}
+                  {currentSpotlight.songs?.length > 0 && currentSpotlight.type === 'album'
+                    ? ` • ${currentSpotlight.songs.length} Tracks`
+                    : ''}
                 </p>
-                <div className="spotlight-tracks-preview">
-                  {spotlight.songs.slice(0, 3).map((s, idx) => (
-                    <span key={s.id || idx} className="spotlight-track-chip">
-                      {idx + 1}. {s.title}
-                    </span>
-                  ))}
-                </div>
+                {Array.isArray(currentSpotlight.songs) && currentSpotlight.songs.length > 0 && (
+                  <div className="spotlight-tracks-preview">
+                    {currentSpotlight.songs.slice(0, 3).map((s, idx) => (
+                      <span key={s.id || idx} className="spotlight-track-chip">
+                        {idx + 1}. {s.title}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
             <div className="spotlight-actions">
@@ -722,19 +875,90 @@ export default function ExploreView() {
                 onClick={handlePlaySpotlight}
               >
                 <i className={`fas ${isSpotlightLoading ? 'fa-spinner fa-spin' : isSpotlightPlaying ? 'fa-pause' : 'fa-play'}`}></i>{' '}
-                {isSpotlightLoading ? 'Loading...' : isSpotlightPlaying ? 'Pause' : isSpotlightTrackActive ? 'Resume' : 'Play Now'}
+                {isSpotlightLoading
+                  ? 'Loading...'
+                  : isSpotlightPlaying
+                  ? 'Pause'
+                  : isSpotlightTrackActive
+                  ? 'Resume'
+                  : currentSpotlight.type === 'playlist'
+                  ? 'Play Playlist'
+                  : currentSpotlight.type === 'song'
+                  ? 'Play Song'
+                  : 'Play Now'}
               </button>
               <button
                 type="button"
                 id="spotlightOpenBtn"
                 className="mini-action-btn spotlight-open-btn"
                 onClick={handleOpenSpotlight}
-                title="View all album tracks"
+                title="View tracks"
               >
-                <i className="fas fa-compact-disc"></i> View Album
+                <i
+                  className={`fas ${
+                    currentSpotlight.type === 'playlist'
+                      ? 'fa-list-ul'
+                      : currentSpotlight.type === 'song'
+                      ? 'fa-bolt'
+                      : 'fa-compact-disc'
+                  }`}
+                ></i>{' '}
+                {currentSpotlight.type === 'playlist'
+                  ? 'View Playlist'
+                  : currentSpotlight.type === 'song'
+                  ? 'View Drops'
+                  : 'View Album'}
               </button>
             </div>
           </div>
+
+          {activeSpotlights.length > 1 && (
+            <div className="spotlight-carousel-bar">
+              <div className="spotlight-dots" role="tablist" aria-label="Spotlight slides">
+                {activeSpotlights.map((sl, idx) => (
+                  <button
+                    key={`${sl.type}-${sl.id || idx}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={idx === safeSpotlightIdx}
+                    aria-label={sl.badge || `Slide ${idx + 1}`}
+                    className={`spotlight-dot ${idx === safeSpotlightIdx ? 'active' : ''}`}
+                    onClick={() => setSpotlightIndex(idx)}
+                  />
+                ))}
+                <span className="spotlight-slide-counter">
+                  {safeSpotlightIdx + 1}/{activeSpotlights.length} •{' '}
+                  {currentSpotlight.type === 'album'
+                    ? 'Album'
+                    : currentSpotlight.type === 'playlist'
+                    ? 'Playlist'
+                    : 'Song'}
+                </span>
+              </div>
+              <div className="spotlight-nav-arrows">
+                <button
+                  type="button"
+                  id="spotlightPrevBtn"
+                  className="spotlight-nav-btn"
+                  onClick={handleSpotlightPrev}
+                  aria-label="Previous spotlight"
+                  title="Previous"
+                >
+                  <i className="fas fa-chevron-left"></i>
+                </button>
+                <button
+                  type="button"
+                  id="spotlightNextBtn"
+                  className="spotlight-nav-btn"
+                  onClick={handleSpotlightNext}
+                  aria-label="Next spotlight"
+                  title="Next"
+                >
+                  <i className="fas fa-chevron-right"></i>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

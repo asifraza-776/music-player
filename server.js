@@ -3355,6 +3355,68 @@ app.get("/api/saavn/playlist/search", async (req, res) => {
   }
 });
 
+// Shared helper to fetch JioSaavn playlist details with search fallback
+async function fetchSaavnPlaylistDetails(playlistId, title = "") {
+  let rawSongs = [];
+  let data = {};
+
+  if (playlistId) {
+    try {
+      const plUrl = `https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=${encodeURIComponent(playlistId)}&_format=json&_marker=0&ctx=web6dot0`;
+      const response = await fetchWithTimeout(plUrl, { headers: SAAVN_HEADERS }, 4500);
+      data = await response.json();
+      rawSongs = data.songs || data.list || [];
+    } catch (e) {}
+  }
+
+  // Dynamic Fallback 1: If 0 songs and title provided, search JioSaavn for fresh playlist
+  if (rawSongs.length === 0 && title) {
+    console.log(`🔍 Playlist ID ${playlistId} returned 0 tracks. Searching JioSaavn for "${title}"...`);
+    try {
+      const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getPlaylistResults&q=${encodeURIComponent(title)}&_format=json&_marker=0&n=5&p=1&ctx=web6dot0`;
+      const sRes = await fetchWithTimeout(searchUrl, { headers: SAAVN_HEADERS }, 4500);
+      const sData = await sRes.json();
+      if (sData.results && sData.results.length > 0) {
+        const freshId = sData.results[0].listid;
+        const freshPlUrl = `https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=${encodeURIComponent(freshId)}&_format=json&_marker=0&ctx=web6dot0`;
+        const fRes = await fetchWithTimeout(freshPlUrl, { headers: SAAVN_HEADERS }, 4500);
+        data = await fRes.json();
+        rawSongs = data.songs || data.list || [];
+      }
+    } catch (searchErr) {
+      console.warn("Playlist fallback search failed:", searchErr.message);
+    }
+  }
+
+  // Dynamic Fallback 2: If still 0 songs, search tracks directly matching title/mood
+  if (rawSongs.length === 0 && title) {
+    try {
+      const trackSearchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=25&q=${encodeURIComponent(title)}`;
+      const tRes = await fetchWithTimeout(trackSearchUrl, { headers: SAAVN_HEADERS }, 4500);
+      const tData = await tRes.json();
+      rawSongs = tData.results || [];
+    } catch (tErr) {}
+  }
+
+  cacheSaavnRawSongs(rawSongs);
+  const songs = rawSongs.map(s => ({
+    id: s.id,
+    title: decodeHtml(s.title || s.song),
+    artist: decodeHtml(s.singers || s.primary_artists || s.music || "Unknown Artist"),
+    duration: s.duration,
+    image: toHdImage(s.image) || toHdImage(data.image),
+    has_lyrics: s.has_lyrics === 'true'
+  }));
+
+  return {
+    id: String(data.listid || playlistId || ""),
+    title: decodeHtml(data.listname || data.title || title),
+    image: toHdImage(data.image) || (songs[0]?.image || null),
+    count: songs.length,
+    songs
+  };
+}
+
 // JioSaavn Get Playlist Details with all tracks (with dynamic search fallback)
 app.get("/api/saavn/playlist", async (req, res) => {
   try {
@@ -3362,73 +3424,11 @@ app.get("/api/saavn/playlist", async (req, res) => {
     const title = req.query.title || "";
     if (!playlistId && !title) return res.status(400).json({ error: "Missing playlist id or title" });
 
-    let rawSongs = [];
-    let data = {};
-
-    if (playlistId) {
-      try {
-        const plUrl = `https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=${encodeURIComponent(playlistId)}&_format=json&_marker=0&ctx=web6dot0`;
-        const response = await fetch(plUrl, {
-          headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }
-        });
-        data = await response.json();
-        rawSongs = data.songs || data.list || [];
-      } catch (e) {}
-    }
-
-    // Dynamic Fallback 1: If 0 songs and title provided, search JioSaavn for fresh playlist
-    if (rawSongs.length === 0 && title) {
-      console.log(`🔍 Playlist ID ${playlistId} returned 0 tracks. Searching JioSaavn for "${title}"...`);
-      try {
-        const searchUrl = `https://www.jiosaavn.com/api.php?__call=search.getPlaylistResults&q=${encodeURIComponent(title)}&_format=json&_marker=0&n=5&p=1&ctx=web6dot0`;
-        const sRes = await fetch(searchUrl, {
-          headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }
-        });
-        const sData = await sRes.json();
-        if (sData.results && sData.results.length > 0) {
-          const freshId = sData.results[0].listid;
-          const freshPlUrl = `https://www.jiosaavn.com/api.php?__call=playlist.getDetails&listid=${encodeURIComponent(freshId)}&_format=json&_marker=0&ctx=web6dot0`;
-          const fRes = await fetch(freshPlUrl, {
-            headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }
-          });
-          data = await fRes.json();
-          rawSongs = data.songs || data.list || [];
-        }
-      } catch (searchErr) {
-        console.warn("Playlist fallback search failed:", searchErr.message);
-      }
-    }
-
-    // Dynamic Fallback 2: If still 0 songs, search tracks directly matching title/mood
-    if (rawSongs.length === 0 && title) {
-      try {
-        const trackSearchUrl = `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&p=1&n=25&q=${encodeURIComponent(title)}`;
-        const tRes = await fetch(trackSearchUrl, {
-          headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }
-        });
-        const tData = await tRes.json();
-        rawSongs = tData.results || [];
-      } catch (tErr) {}
-    }
-
-    cacheSaavnRawSongs(rawSongs);
-    const songs = rawSongs.map(s => ({
-      id: s.id,
-      title: decodeHtml(s.title || s.song),
-      artist: decodeHtml(s.singers || s.primary_artists || s.music || "Unknown Artist"),
-      duration: s.duration,
-      image: toHdImage(s.image) || toHdImage(data.image),
-      has_lyrics: s.has_lyrics === 'true'
-    }));
-
-    if (songs.length > 0) setEdgeCache(res, 600, 1800, 120);
+    const details = await fetchSaavnPlaylistDetails(playlistId, title);
+    if (details.songs.length > 0) setEdgeCache(res, 600, 1800, 120);
     res.json({
       success: true,
-      id: data.listid || playlistId,
-      title: decodeHtml(data.listname || data.title || title),
-      image: toHdImage(data.image) || (songs[0]?.image || null),
-      count: songs.length,
-      songs
+      ...details
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -3645,7 +3645,7 @@ function rotateOrShuffleSongs(list, shouldShuffle = false, salt = 0) {
 
 let newReleaseSpotlightCache = { data: null, expiresAt: 0 };
 
-async function getNewReleaseSpotlight(forceRefresh = false) {
+async function getNewReleaseSpotlightFeed(rawExplore, forceRefresh = false) {
   const now = Date.now();
   if (!forceRefresh && newReleaseSpotlightCache.data && newReleaseSpotlightCache.expiresAt > now) {
     return newReleaseSpotlightCache.data;
@@ -3660,32 +3660,130 @@ async function getNewReleaseSpotlight(forceRefresh = false) {
       .catch(() => null);
 
     const rawNewAlbums = Array.isArray(launchRes?.new_albums) ? launchRes.new_albums : [];
+    const rawTopPlaylists = Array.isArray(launchRes?.top_playlists)
+      ? launchRes.top_playlists.filter((p) => String(p.listid) !== "5424")
+      : [];
+
     const topNewAlbum = rawNewAlbums[0];
-    if (topNewAlbum && (topNewAlbum.albumid || topNewAlbum.title)) {
-      const details = await fetchSaavnAlbumDetails(
-        topNewAlbum.albumid || "",
-        decodeHtml(topNewAlbum.title || topNewAlbum.text || topNewAlbum.query || ""),
-        ""
-      );
-      if (details && details.songs && details.songs.length > 0) {
-        const spotlight = {
-          type: "album",
-          id: details.id,
-          title: details.title,
-          artist: details.artist || "Trending Artists",
-          year: details.year || topNewAlbum.year || "2026",
-          image: details.image || upgradeSaavnImg(topNewAlbum.image),
-          category: "Trending",
-          songs: details.songs
-        };
-        newReleaseSpotlightCache = { data: spotlight, expiresAt: now + 30 * 60 * 1000 };
-        return spotlight;
-      }
+    const topPlaylist = rawTopPlaylists[0];
+
+    const [albumDetails, playlistDetails] = await Promise.all([
+      topNewAlbum && (topNewAlbum.albumid || topNewAlbum.title)
+        ? fetchSaavnAlbumDetails(
+            topNewAlbum.albumid || "",
+            decodeHtml(topNewAlbum.title || topNewAlbum.text || topNewAlbum.query || ""),
+            ""
+          ).catch(() => null)
+        : Promise.resolve(null),
+      topPlaylist && (topPlaylist.listid || topPlaylist.listname)
+        ? fetchSaavnPlaylistDetails(
+            topPlaylist.listid || "",
+            decodeHtml(topPlaylist.listname || "")
+          ).catch(() => null)
+        : Promise.resolve(null)
+    ]);
+
+    const slides = [];
+
+    // 1. New Album Slide (e.g. KING 2026)
+    if (albumDetails && albumDetails.songs?.length > 0) {
+      slides.push({
+        type: "album",
+        badge: "NEW RELEASE ALBUM",
+        tagText: "NEW",
+        id: albumDetails.id,
+        title: albumDetails.title,
+        artist: albumDetails.artist || "Trending Artists",
+        year: albumDetails.year || topNewAlbum.year || "2026",
+        image: albumDetails.image || upgradeSaavnImg(topNewAlbum.image),
+        category: "Trending",
+        songs: albumDetails.songs
+      });
     }
+
+    // 2. Latest New Song Slide
+    const latestSongsPool = Array.isArray(rawExplore?.recentSongs) ? rawExplore.recentSongs : [];
+    if (latestSongsPool.length > 0) {
+      const topSong = latestSongsPool[0];
+      slides.push({
+        type: "song",
+        badge: "LATEST NEW SONG",
+        tagText: "FRESH",
+        id: topSong.id || "",
+        title: topSong.title,
+        artist: topSong.artist || "Trending Artist",
+        year: "2026",
+        image: upgradeSaavnImg(topSong.image),
+        category: "Trending",
+        songs: latestSongsPool.slice(0, 8)
+      });
+    }
+
+    // 3. Trending Playlist Slide
+    if (playlistDetails && playlistDetails.songs?.length > 0) {
+      slides.push({
+        type: "playlist",
+        badge: "TRENDING PLAYLIST",
+        tagText: "HOT",
+        id: playlistDetails.id,
+        title: playlistDetails.title,
+        artist: `${playlistDetails.songs.length} Curated Tracks`,
+        year: "2026",
+        image: playlistDetails.image || upgradeSaavnImg(topPlaylist.image),
+        category: "Trending",
+        songs: playlistDetails.songs
+      });
+    }
+
+    // 4. Instagram Reels Viral Drop Slide
+    const reelsPool = Array.isArray(rawExplore?.reelsSongs) ? rawExplore.reelsSongs : [];
+    if (reelsPool.length > 0) {
+      const topReel = reelsPool[0];
+      slides.push({
+        type: "song",
+        badge: "INSTAGRAM REELS VIRAL",
+        tagText: "VIRAL",
+        id: topReel.id || "",
+        title: topReel.title,
+        artist: topReel.artist || "Viral Hit",
+        year: "2026",
+        image: upgradeSaavnImg(topReel.image),
+        category: "Instagram Trending",
+        songs: reelsPool.slice(0, 8)
+      });
+    }
+
+    const liveAlbums = rawNewAlbums.slice(0, 3).map((a) => ({
+      id: String(a.albumid || ""),
+      title: decodeHtml(a.title || a.text || a.query || ""),
+      artist: (albumDetails && String(albumDetails.id) === String(a.albumid) ? albumDetails.artist : "") || "New Release",
+      year: a.year || "2026",
+      category: "Trending",
+      image: upgradeSaavnImg(a.image)
+    })).filter((a) => a.id && a.title);
+
+    const livePlaylists = rawTopPlaylists.slice(0, 3).map((p) => ({
+      id: String(p.listid || ""),
+      title: decodeHtml(p.listname || ""),
+      image: upgradeSaavnImg(p.image),
+      count: Number(p.count) || 25,
+      category: "Trending"
+    })).filter((p) => p.id && p.title);
+
+    const result = {
+      spotlights: slides,
+      liveAlbums,
+      livePlaylists
+    };
+
+    if (slides.length > 0) {
+      newReleaseSpotlightCache = { data: result, expiresAt: now + 30 * 60 * 1000 };
+    }
+    return result;
   } catch (err) {
-    console.warn("Spotlight fetch error:", err.message);
+    console.warn("Spotlight feed error:", err.message);
   }
-  return newReleaseSpotlightCache.data;
+  return newReleaseSpotlightCache.data || { spotlights: [], liveAlbums: [], livePlaylists: [] };
 }
 
 // Featured / Curated Playlists, Trending Albums, Popular & Recent Songs
@@ -3693,10 +3791,10 @@ app.get("/api/saavn/featured", async (req, res) => {
   try {
     const forceRefresh = req.query.refresh === '1';
     const shouldShuffle = req.query.shuffle === '1' || forceRefresh;
-    const [rawExplore, spotlight] = await Promise.all([
-      getExploreSongs(forceRefresh),
-      getNewReleaseSpotlight(forceRefresh).catch(() => null)
-    ]);
+    const rawExplore = await getExploreSongs(forceRefresh);
+    const spotlightFeed = await getNewReleaseSpotlightFeed(rawExplore, forceRefresh).catch(() => ({ spotlights: [], liveAlbums: [], livePlaylists: [] }));
+    const spotlights = Array.isArray(spotlightFeed?.spotlights) ? spotlightFeed.spotlights : [];
+    const spotlight = spotlights[0] || null;
     const popularSongs = rotateOrShuffleSongs(rawExplore.popularSongs, shouldShuffle, 0);
     const recentSongs = rotateOrShuffleSongs(rawExplore.recentSongs, shouldShuffle, 2);
     const bhojpuriSongs = rotateOrShuffleSongs(rawExplore.bhojpuriSongs, shouldShuffle, 1);
@@ -3761,16 +3859,16 @@ app.get("/api/saavn/featured", async (req, res) => {
       { id: "10660301", title: "Raabta", artist: "Pritam, JAM8", year: "2017", category: "Romance", image: "https://c.saavncdn.com/023/Raabta-Hindi-2017-500x500.jpg" }
     ];
 
-    const mergedAlbums = spotlight && spotlight.id && !trendingAlbums.some((a) => String(a.id) === String(spotlight.id))
-      ? [{
-          id: spotlight.id,
-          title: spotlight.title,
-          artist: spotlight.artist,
-          year: spotlight.year,
-          category: spotlight.category || "Trending",
-          image: spotlight.image
-        }, ...trendingAlbums]
-      : trendingAlbums;
+    const liveAlbums = Array.isArray(spotlightFeed?.liveAlbums) ? spotlightFeed.liveAlbums : [];
+    const livePlaylists = Array.isArray(spotlightFeed?.livePlaylists) ? spotlightFeed.livePlaylists : [];
+
+    const existingAlbumIds = new Set(trendingAlbums.map((a) => String(a.id)));
+    const freshLiveAlbums = liveAlbums.filter((a) => !existingAlbumIds.has(String(a.id)));
+    const mergedAlbums = [...freshLiveAlbums, ...trendingAlbums];
+
+    const existingPlaylistIds = new Set(featuredPlaylists.map((p) => String(p.id)));
+    const freshLivePlaylists = livePlaylists.filter((p) => !existingPlaylistIds.has(String(p.id)));
+    const mergedPlaylists = [...freshLivePlaylists, ...featuredPlaylists];
 
     if (forceRefresh || shouldShuffle) {
       res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
@@ -3779,14 +3877,15 @@ app.get("/api/saavn/featured", async (req, res) => {
     }
     res.json({
       success: true,
-      spotlight: spotlight || null,
+      spotlight,
+      spotlights,
       popularSongs,
       recentSongs,
       bhojpuriSongs,
       bengaliSongs,
       reelsSongs,
       ostSongs,
-      playlists: rotateOrShuffleSongs(featuredPlaylists, shouldShuffle, 2),
+      playlists: rotateOrShuffleSongs(mergedPlaylists, shouldShuffle, 2),
       albums: rotateOrShuffleSongs(mergedAlbums, shouldShuffle, 4)
     });
   } catch (err) {
