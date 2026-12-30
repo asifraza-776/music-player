@@ -18,7 +18,10 @@
     },
     {
       "src": "/assets/(.*)",
-      "dest": "/dist/assets/$1"
+      "dest": "/dist/assets/$1",
+      "headers": {
+        "cache-control": "public, max-age=31536000, immutable"
+      }
     },
     {
       "src": "/service-worker.js",
@@ -32,15 +35,28 @@
       "dest": "/dist/$1"
     },
     {
+      "src": "/([^/]+\\.(?:png|svg|ico|jpg|jpeg|webp|woff2))",
+      "dest": "/dist/$1",
+      "headers": {
+        "cache-control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400"
+      }
+    },
+    {
       "src": "/([^/]+\\.[a-zA-Z0-9]+)",
-      "dest": "/dist/$1"
+      "dest": "/dist/$1",
+      "headers": {
+        "cache-control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=3600"
+      }
     },
     {
       "handle": "filesystem"
     },
     {
       "src": "/(.*)",
-      "dest": "/dist/index.html"
+      "dest": "/dist/index.html",
+      "headers": {
+        "cache-control": "public, max-age=0, must-revalidate"
+      }
     }
   ]
 }

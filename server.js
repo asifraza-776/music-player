@@ -32,6 +32,14 @@ if (supabaseAdmin) {
   console.log("💾 Using local JSON database (set SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY for Cloud Sync)");
 }
 
+// Public CDN Edge Cache helper (Cloudflare L2 + Vercel L3 + short browser L1)
+function setEdgeCache(res, sMaxAgeSec = 300, swrSec = 600, maxAgeSec = 60) {
+  res.setHeader(
+    "Cache-Control",
+    `public, max-age=${maxAgeSec}, s-maxage=${sMaxAgeSec}, stale-while-revalidate=${swrSec}`
+  );
+}
+
 // Timeout-safe fetch wrapper to prevent Vercel 10s serverless timeouts on slow upstream APIs
 async function fetchWithTimeout(url, options = {}, timeoutMs = 5500) {
   const controller = new AbortController();
@@ -1288,6 +1296,7 @@ app.get("/api/charts", (req, res) => {
     } else if (country === 'bengali') {
       list = TOP_DESI_ARTISTS.filter(a => /bengali/i.test(a.tag || '') || /arijit singh|shreya ghoshal|kumar sanu/i.test(a.name || ''));
     }
+    setEdgeCache(res, 1800, 3600, 300);
     res.json({
       success: true,
       artists: {
@@ -1308,6 +1317,7 @@ app.get("/api/charts/songs", async (req, res) => {
     const now = Date.now();
     const cached = chartsSongsCache.get(region);
     if (!forceRefresh && cached && cached.expiresAt > now) {
+      setEdgeCache(res, 600, 1800, 120);
       return res.json({ success: true, region, songs: cached.songs, updatedAt: cached.updatedAt });
     }
 
@@ -1441,6 +1451,11 @@ app.get("/api/charts/songs", async (req, res) => {
     if (songs.length > 0) {
       chartsSongsCache.set(region, { songs, updatedAt: now, expiresAt: now + 15 * 60 * 1000 });
     }
+    if (forceRefresh) {
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    } else if (songs.length > 0) {
+      setEdgeCache(res, 600, 1800, 120);
+    }
     res.json({ success: true, region, songs, updatedAt: now });
   } catch (err) {
     console.error("Charts songs error:", err.message);
@@ -1463,6 +1478,7 @@ app.get("/api/radio/stations", async (req, res) => {
   try {
     const now = Date.now();
     if (radioStationsCache.expiresAt > now && radioStationsCache.stations.length > 0) {
+      setEdgeCache(res, 900, 1800, 120);
       return res.json({ success: true, stations: radioStationsCache.stations });
     }
 
@@ -1500,6 +1516,7 @@ app.get("/api/radio/stations", async (req, res) => {
       stations = FALLBACK_RADIO_STATIONS;
     }
     radioStationsCache = { stations, expiresAt: now + 30 * 60 * 1000 };
+    setEdgeCache(res, 900, 1800, 120);
     res.json({ success: true, stations });
   } catch (err) {
     res.json({ success: true, stations: FALLBACK_RADIO_STATIONS });
@@ -1907,6 +1924,7 @@ app.get(["/api/saavn/lyrics", "/api/lyrics"], async (req, res) => {
     const [saavnResult, lrcResult] = await Promise.all([fetchSaavnLyrics(), fetchLrclibLyrics()]);
 
     if (lrcResult && lrcResult.syncedLyrics) {
+      setEdgeCache(res, 3600, 86400, 300);
       return res.json({
         success: true,
         source: lrcResult.source,
@@ -1917,10 +1935,12 @@ app.get(["/api/saavn/lyrics", "/api/lyrics"], async (req, res) => {
     }
 
     if (saavnResult) {
+      setEdgeCache(res, 3600, 86400, 300);
       return res.json({ success: true, ...saavnResult, syncedLyrics: null });
     }
 
     if (lrcResult) {
+      setEdgeCache(res, 3600, 86400, 300);
       return res.json({ success: true, ...lrcResult });
     }
 
@@ -1934,6 +1954,7 @@ app.get(["/api/saavn/lyrics", "/api/lyrics"], async (req, res) => {
         if (ovhRes.ok) {
           const ovhData = await ovhRes.json();
           if (ovhData && ovhData.lyrics && ovhData.lyrics.trim().length > 10) {
+            setEdgeCache(res, 3600, 86400, 300);
             return res.json({ success: true, source: 'Lyrics.ovh', lyrics: ovhData.lyrics.replace(/\n/g, '<br>'), syncedLyrics: null });
           }
         }
@@ -2186,6 +2207,7 @@ app.get(["/api/saavn/download", "/api/download"], async (req, res) => {
 
 // Public Supabase Auth configuration for frontend (never exposes SERVICE_ROLE_KEY)
 app.get("/api/auth/config", (req, res) => {
+  setEdgeCache(res, 600, 1800, 60);
   res.json({
     success: true,
     enabled: Boolean(SUPABASE_URL && SUPABASE_ANON_KEY),
@@ -3229,6 +3251,7 @@ app.get("/api/saavn/album/search", async (req, res) => {
       image: toHdImage(alb.image),
       perma_url: alb.perma_url
     }));
+    if (results.length > 0) setEdgeCache(res, 600, 1800, 120);
     res.json({ success: true, results });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -3291,6 +3314,7 @@ app.get("/api/saavn/album", async (req, res) => {
       has_lyrics: s.has_lyrics === 'true'
     }));
 
+    if (songs.length > 0) setEdgeCache(res, 600, 1800, 120);
     res.json({
       success: true,
       id: data.albumid || albumId,
@@ -3322,6 +3346,7 @@ app.get("/api/saavn/playlist/search", async (req, res) => {
       count: pl.numsongs || pl.count || 0,
       artist: decodeHtml(pl.artist_name || pl.firstname || "JioSaavn Editor")
     }));
+    if (results.length > 0) setEdgeCache(res, 600, 1800, 120);
     res.json({ success: true, results });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -3394,6 +3419,7 @@ app.get("/api/saavn/playlist", async (req, res) => {
       has_lyrics: s.has_lyrics === 'true'
     }));
 
+    if (songs.length > 0) setEdgeCache(res, 600, 1800, 120);
     res.json({
       success: true,
       id: data.listid || playlistId,
@@ -3685,6 +3711,11 @@ app.get("/api/saavn/featured", async (req, res) => {
       { id: "10660301", title: "Raabta", artist: "Pritam, JAM8", year: "2017", category: "Romance", image: "https://c.saavncdn.com/023/Raabta-Hindi-2017-500x500.jpg" }
     ];
 
+    if (forceRefresh || shouldShuffle) {
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    } else {
+      setEdgeCache(res, 300, 600, 60);
+    }
     res.json({
       success: true,
       popularSongs,
