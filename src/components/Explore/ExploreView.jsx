@@ -17,6 +17,7 @@ export default function ExploreView() {
   const [radioStations, setRadioStations] = useState([]);
   const [allPlaylists, setAllPlaylists] = useState([]);
   const [allAlbums, setAllAlbums] = useState([]);
+  const [spotlight, setSpotlight] = useState(null);
   const [forYou, setForYou] = useState({ topPlayed: [], favoriteArtists: [] });
 
   const [visiblePopularCount, setVisiblePopularCount] = useState(8);
@@ -106,7 +107,9 @@ export default function ExploreView() {
         setOstSongs(data.ostSongs || []);
         setAllPlaylists(data.playlists || []);
         setAllAlbums(data.albums || []);
+        setSpotlight(data.spotlight || null);
         prefetchTracks?.([
+          ...(data.spotlight?.songs || []).slice(0, 3),
           ...(data.popularSongs || []).slice(0, 4),
           ...(data.recentSongs || []).slice(0, 4),
           ...(data.reelsSongs || []).slice(0, 3),
@@ -490,6 +493,45 @@ export default function ExploreView() {
   const isTrackMatch = (title, artist = '', id = '') =>
     isTrackPlayingMatch(currentTrack, { id, track: title, artist });
 
+  const spotlightContext = spotlight?.id ? `spotlight:${spotlight.id}` : 'spotlight';
+  const isSpotlightTrackActive =
+    Boolean(spotlight && currentTrack) &&
+    (activeQueueContext === spotlightContext ||
+      (Array.isArray(spotlight.songs) &&
+        spotlight.songs.some((s) => isTrackMatch(s.title, s.artist, s.id))));
+  const isSpotlightPlaying = isSpotlightTrackActive && isPlaying;
+  const isSpotlightLoading = isSpotlightTrackActive && isPlayerLoading;
+
+  const handlePlaySpotlight = () => {
+    if (!spotlight || !Array.isArray(spotlight.songs) || spotlight.songs.length === 0) return;
+    if (isSpotlightPlaying || isSpotlightLoading) {
+      pauseMusic();
+      return;
+    }
+    if (isSpotlightTrackActive) {
+      resumeMusic();
+      return;
+    }
+    const queue = spotlight.songs.map((s) => ({
+      track: s.title,
+      artist: s.artist || spotlight.artist || 'Various Artists',
+      image: s.image || spotlight.image || '',
+      id: s.id || '',
+    }));
+    playMusic(queue[0].track, queue[0].artist, queue[0].image, queue, 0, spotlightContext);
+  };
+
+  const handleOpenSpotlight = () => {
+    if (!spotlight) return;
+    openModal('collection', {
+      type: 'album',
+      id: spotlight.id,
+      title: spotlight.title,
+      artist: spotlight.artist,
+      image: spotlight.image,
+    });
+  };
+
   const handlePlaySong = (song, queue, idx) => {
     const isCurrent = isTrackMatch(song.title || song.track, song.artist, song.id);
     if (isCurrent) {
@@ -624,6 +666,78 @@ export default function ExploreView() {
 
   return (
     <div id="exploreView">
+      {/* New Release Spotlight Hero Banner at Top of Explore */}
+      {!isLoading && activeCategory === 'All' && spotlight && spotlight.songs?.length > 0 && (
+        <div
+          id="newReleaseSpotlight"
+          className={`spotlight-banner ${isSpotlightTrackActive ? 'spotlight-banner-active' : ''}`}
+        >
+          {spotlight.image && (
+            <div
+              className="spotlight-backdrop"
+              style={{ backgroundImage: `url("${spotlight.image}")` }}
+              aria-hidden="true"
+            />
+          )}
+          <div className="spotlight-inner">
+            <div className="spotlight-left">
+              <div
+                className="spotlight-cover-wrap"
+                onClick={handleOpenSpotlight}
+                title={`Open ${spotlight.title} Album`}
+              >
+                <img
+                  src={spotlight.image || '/icon-192.png'}
+                  alt={spotlight.title}
+                  className="spotlight-cover-img"
+                />
+                <span className="spotlight-cover-pill">
+                  <i className="fas fa-fire"></i> NEW
+                </span>
+              </div>
+              <div className="spotlight-meta">
+                <div className="spotlight-badge">
+                  <i className="fas fa-fire"></i> NEW RELEASE SPOTLIGHT {spotlight.year ? `• ${spotlight.year}` : ''}
+                </div>
+                <h2 className="spotlight-title" onClick={handleOpenSpotlight}>
+                  {spotlight.title}
+                </h2>
+                <p className="spotlight-artist">
+                  {spotlight.artist} • {spotlight.songs.length} Tracks
+                </p>
+                <div className="spotlight-tracks-preview">
+                  {spotlight.songs.slice(0, 3).map((s, idx) => (
+                    <span key={s.id || idx} className="spotlight-track-chip">
+                      {idx + 1}. {s.title}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="spotlight-actions">
+              <button
+                type="button"
+                id="spotlightPlayBtn"
+                className={`spotlight-play-btn ${isSpotlightPlaying ? 'is-playing' : ''}`}
+                onClick={handlePlaySpotlight}
+              >
+                <i className={`fas ${isSpotlightLoading ? 'fa-spinner fa-spin' : isSpotlightPlaying ? 'fa-pause' : 'fa-play'}`}></i>{' '}
+                {isSpotlightLoading ? 'Loading...' : isSpotlightPlaying ? 'Pause' : isSpotlightTrackActive ? 'Resume' : 'Play Now'}
+              </button>
+              <button
+                type="button"
+                id="spotlightOpenBtn"
+                className="mini-action-btn spotlight-open-btn"
+                onClick={handleOpenSpotlight}
+                title="View all album tracks"
+              >
+                <i className="fas fa-compact-disc"></i> View Album
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Category Quick Filters */}
       <div className="explore-category-bar" id="exploreCategoryBar">
         {categories.map((c) => (
