@@ -24,6 +24,14 @@ export function UIProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const [deferredPwaPrompt, setDeferredPwaPrompt] = useState(null);
   const [canInstallPWA, setCanInstallPWA] = useState(false);
+  const [isInstalledDetected, setIsInstalledDetected] = useState(false);
+  const [isInstallDismissed, setIsInstallDismissed] = useState(() => {
+    try {
+      return localStorage.getItem('melodysphere_install_hidden') === '1';
+    } catch (e) {
+      return false;
+    }
+  });
   const [pendingArtistSearch, setPendingArtistSearch] = useState('');
   const [theme, setThemeState] = useState(() => {
     try {
@@ -58,7 +66,7 @@ export function UIProvider({ children }) {
     currentViewRef.current = currentView;
   }, [currentView]);
 
-  // PWA Install Prompt Listener
+  // PWA Install Prompt + Installed App Detection
   useEffect(() => {
     const handleBeforeInstall = (e) => {
       e.preventDefault();
@@ -66,8 +74,30 @@ export function UIProvider({ children }) {
       setCanInstallPWA(true);
     };
 
+    const handleAppInstalled = () => {
+      setIsInstalledDetected(true);
+      setCanInstallPWA(false);
+      setDeferredPwaPrompt(null);
+    };
+
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleAppInstalled);
+
+    if (typeof navigator !== 'undefined' && typeof navigator.getInstalledRelatedApps === 'function') {
+      navigator
+        .getInstalledRelatedApps()
+        .then((apps) => {
+          if (Array.isArray(apps) && apps.length > 0) {
+            setIsInstalledDetected(true);
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
   }, []);
 
   const installPWA = useCallback(async () => {
@@ -77,6 +107,7 @@ export function UIProvider({ children }) {
     if (outcome === 'accepted') {
       setCanInstallPWA(false);
       setDeferredPwaPrompt(null);
+      setIsInstalledDetected(true);
     }
   }, [deferredPwaPrompt]);
 
@@ -283,6 +314,23 @@ export function UIProvider({ children }) {
     }
   }, []);
 
+  const isStandalone =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches ||
+      window.navigator?.standalone === true ||
+      Boolean(window.Capacitor?.isNativePlatform?.()));
+
+  const isAppInstalled = isStandalone || isInstalledDetected || isInstallDismissed;
+
+  const hideInstallPrompt = useCallback(() => {
+    setIsInstallDismissed(true);
+    try {
+      localStorage.setItem('melodysphere_install_hidden', '1');
+    } catch (e) {}
+    closeModal();
+    showToast('Install button hidden', 'You can still install anytime from browser menu', 'info');
+  }, [closeModal, showToast]);
+
   return (
     <UIContext.Provider
       value={{
@@ -298,6 +346,8 @@ export function UIProvider({ children }) {
         showToast,
         canInstallPWA,
         installPWA,
+        isAppInstalled,
+        hideInstallPrompt,
         theme,
         setTheme,
       }}

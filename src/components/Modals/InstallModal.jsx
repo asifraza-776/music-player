@@ -4,7 +4,7 @@ import { useUI } from '../../context/UIContext';
 const APK_DOWNLOAD_URL = 'https://github.com/asifraza-776/music-player/releases/download/apk-latest/MelodySphere.apk';
 
 export default function InstallModal() {
-  const { activeModal, closeModal, canInstallPWA, installPWA, showToast } = useUI();
+  const { activeModal, closeModal, canInstallPWA, installPWA, showToast, hideInstallPrompt } = useUI();
 
   if (activeModal !== 'install') return null;
 
@@ -172,6 +172,25 @@ export default function InstallModal() {
               </div>
             </div>
             <i className="fas fa-chevron-right" style={{ color: 'var(--neon-cyan)', fontSize: '14px' }}></i>
+          </button>
+
+          <button
+            type="button"
+            id="hideInstallBtn"
+            onClick={hideInstallPrompt}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'var(--text-muted)',
+              fontSize: '12px',
+              padding: '6px 4px 2px',
+              cursor: 'pointer',
+              textAlign: 'center',
+              textDecoration: 'underline',
+              textUnderlineOffset: '3px',
+            }}
+          >
+            Already installed the app? Hide Install button
           </button>
         </div>
       </div>

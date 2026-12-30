@@ -4,12 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import NetworkMeter from './NetworkMeter';
 
 export default function Header() {
-  const { currentView, setCurrentView, openModal, theme, setTheme, showToast } = useUI();
-  const isStandalone =
-    typeof window !== 'undefined' &&
-    (window.matchMedia?.('(display-mode: standalone)').matches ||
-      window.navigator?.standalone === true ||
-      Boolean(window.Capacitor?.isNativePlatform?.()));
+  const { currentView, setCurrentView, openModal, theme, setTheme, showToast, isAppInstalled } = useUI();
   const { user, authEnabled } = useAuth();
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const themeWrapRef = useRef(null);
@@ -40,7 +35,7 @@ export default function Header() {
             </div>
             <div className="header-actions-group">
               <NetworkMeter />
-              {!isStandalone && (
+              {!isAppInstalled && (
                 <button
                   id="pwaInstallBtn"
                   type="button"
