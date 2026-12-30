@@ -144,6 +144,25 @@ function MainContent() {
         {currentView === 'explore' && <ExploreView />}
         {currentView === 'charts' && <ChartsView />}
         {currentView === 'library' && <LibraryView />}
+
+        <section className="about-features-strip" aria-label="MelodySphere Features">
+          <div className="about-feature-card">
+            <h3><i className="fas fa-bolt"></i> Smart Time-of-Day Mixes</h3>
+            <p>Fresh curated mixes across Bollywood, Punjabi, Bhojpuri, Bengali, Drama OSTs, and Instagram trending tracks.</p>
+          </div>
+          <div className="about-feature-card">
+            <h3><i className="fas fa-sliders-h"></i> Slowed + Reverb Equalizer</h3>
+            <p>Built-in 5-band equalizer with Bass Boost, Slowed + Reverb, Playback Speed, and live audio visualizer.</p>
+          </div>
+          <div className="about-feature-card">
+            <h3><i className="fas fa-broadcast-tower"></i> 24/7 Live Radio &amp; Lyrics</h3>
+            <p>Listen to nonstop FM radio stations, follow synced time-coded lyrics, and use the Sleep Timer.</p>
+          </div>
+          <div className="about-feature-card">
+            <h3><i className="fas fa-cloud-download-alt"></i> Offline Save &amp; Cloud Sync</h3>
+            <p>Download songs for offline playback and sync playlists and liked tracks across mobile and desktop.</p>
+          </div>
+        </section>
       </div>
 
       <div className="footer">

@@ -26,6 +26,22 @@
     <meta name="twitter:title" content="MelodySphere - Stream Free Ad-Free Music & Playlists">
     <meta name="twitter:description" content="Ad-free music discovery, smart mixes, live radio, equalizer & synced lyrics.">
     <meta name="twitter:image" content="https://www.melodysphere.online/icon-512.png">
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "MelodySphere",
+        "url": "https://www.melodysphere.online/",
+        "applicationCategory": "MusicApplication",
+        "operatingSystem": "Web, Android",
+        "description": "Stream ad-free music, smart time-of-day mixes, Bollywood, Punjabi, Bhojpuri, Bengali & Drama OSTs, 24/7 live FM radio, slowed & reverb equalizer, and synced lyrics.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "INR"
+        }
+      }
+    </script>
     
     <!-- Mobile & PWA Optimization -->
     <meta name="theme-color" content="#0f0c29">
@@ -58,20 +74,60 @@
     <!-- Immediate History Guard to catch back press on fresh app load -->
     <script>
         try {
-            var path = window.location.pathname + window.location.search;
-            var rawHash = (window.location.hash || '').replace('#', '');
-            var validViews = ['explore', 'search', 'charts', 'library'];
-            var initialView = validViews.indexOf(rawHash) !== -1 ? rawHash : 'explore';
-            var hash = '#' + initialView;
-            window.history.replaceState({ view: 'explore', isBase: true, isRoot: true }, '', path);
-            window.history.pushState({ view: initialView, modal: null, isGuard: true }, '', hash);
+            if (!/googlebot|google-inspectiontool|bingbot|crawler|spider/i.test(navigator.userAgent || '')) {
+                var path = window.location.pathname + window.location.search;
+                var rawHash = (window.location.hash || '').replace('#', '');
+                var validViews = ['explore', 'search', 'charts', 'library'];
+                var initialView = validViews.indexOf(rawHash) !== -1 ? rawHash : 'explore';
+                var hash = '#' + initialView;
+                window.history.replaceState({ view: 'explore', isBase: true, isRoot: true }, '', path);
+                window.history.pushState({ view: initialView, modal: null, isGuard: true }, '', hash);
+            }
         } catch (e) {}
     </script>
-  <script type="module" crossorigin src="/assets/index-DloUMFxX.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-80Wn26Xk.css">
+  <script type="module" crossorigin src="/assets/index-UGWKRyVD.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-DeBZ7pXB.css">
 </head>
 
 <body>
-    <div id="root"></div>
+    <div id="root">
+      <header class="navbar">
+        <div class="container navbar-container">
+          <div class="logo-row">
+            <div class="logo">MelodySphere</div>
+            <nav class="nav-links" aria-label="Main navigation">
+              <a class="nav-btn active" href="/#explore">Explore</a>
+              <a class="nav-btn" href="/#search">Search</a>
+              <a class="nav-btn" href="/#charts">Charts</a>
+              <a class="nav-btn" href="/#library">Library</a>
+            </nav>
+          </div>
+        </div>
+      </header>
+      <main class="container">
+        <section class="hero">
+          <h1>Discover Amazing Music</h1>
+          <p>Search for artists, explore top tracks, albums, playlists, and enjoy ad-free music streaming with MelodySphere.</p>
+        </section>
+        <section class="about-features-strip">
+          <div class="about-feature-card">
+            <h2>Time-of-Day Smart Mixes</h2>
+            <p>Curated Morning Fresh, Afternoon Energy, Evening Drive, and Late Night Chill mixes blended across Bollywood, Punjabi, Bhojpuri, Bengali, Reels hits, and Drama OSTs.</p>
+          </div>
+          <div class="about-feature-card">
+            <h2>Slowed + Reverb &amp; 5-Band Equalizer</h2>
+            <p>Customize playback speed and audio presets including Bass Boost, Vocal, Night Drive, and Slowed + Reverb right inside the player.</p>
+          </div>
+          <div class="about-feature-card">
+            <h2>24/7 Live FM Radio &amp; Synced Lyrics</h2>
+            <p>Tune into nonstop Desi, Lo-Fi, Chill, and Bollywood live radio stations, follow time-synced lyrics, and set a Sleep Timer.</p>
+          </div>
+          <div class="about-feature-card">
+            <h2>Offline Playback &amp; Cloud Sync</h2>
+            <p>Save tracks offline, install as a fast Web App (PWA) or Android APK, and sync liked songs and playlists across devices.</p>
+          </div>
+        </section>
+      </main>
+    </div>
 </body>
 </html>

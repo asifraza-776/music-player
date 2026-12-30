@@ -634,9 +634,23 @@ export default function ExploreView() {
       </div>
 
       {isLoading ? (
-        <div className="loading" style={{ display: 'block', padding: '40px' }}>
-          <div className="spinner"></div>
-          <p style={{ marginTop: '10px' }}>Loading explore music, playlists & albums...</p>
+        <div className="music-section" style={{ paddingTop: '10px' }}>
+          <div className="section-header">
+            <div className="section-title">
+              <i className="fas fa-fire" style={{ color: 'var(--neon-pink)' }}></i> Popular Songs &amp; Smart Mixes
+            </div>
+          </div>
+          <div className="explore-skeleton-grid" aria-busy="true">
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <div key={n} className="explore-skeleton-card">
+                <div className="explore-skeleton-thumb"></div>
+                <div className="explore-skeleton-lines">
+                  <span></span>
+                  <span></span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       ) : (
         <>
