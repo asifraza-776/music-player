@@ -522,7 +522,7 @@ export default function ExploreView() {
     return (
       <div
         key={song.id || `${song.title}-${idx}`}
-        className={`track-item ${isThis && isPlaying ? 'track-item-playing' : ''}`}
+        className={`track-item ${isThis ? 'track-item-playing' : ''}`}
       >
         <div
           className="track-thumbnail-wrap"

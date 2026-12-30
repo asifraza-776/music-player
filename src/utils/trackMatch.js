@@ -5,7 +5,11 @@
  */
 export function isTrackPlayingMatch(currentTrack, { id, track, artist } = {}) {
   if (!currentTrack || !track) return false;
-  if (currentTrack.id && id && String(currentTrack.id) === String(id)) {
+  if (
+    id &&
+    ((currentTrack.id && String(currentTrack.id) === String(id)) ||
+      (currentTrack.sourceId && String(currentTrack.sourceId) === String(id)))
+  ) {
     return true;
   }
 
@@ -21,16 +25,18 @@ export function isTrackPlayingMatch(currentTrack, { id, track, artist } = {}) {
       .toLowerCase();
 
   const rowArt = firstArtistPart(artist);
-  const curArtAll = String(currentTrack.artist || '').toLowerCase();
+  const curArtAll = `${currentTrack.artist || ''} ${currentTrack.sourceArtist || ''}`.toLowerCase();
   const curArtFirst = firstArtistPart(currentTrack.artist);
+  const curSourceArtFirst = firstArtistPart(currentTrack.sourceArtist);
 
   if (
     rowArt &&
-    curArtAll &&
+    curArtAll.trim() &&
     rowArt !== 'unknown artist' &&
     curArtFirst !== 'unknown artist' &&
     !curArtAll.includes(rowArt) &&
-    !String(artist || '').toLowerCase().includes(curArtFirst)
+    (!curArtFirst || !String(artist || '').toLowerCase().includes(curArtFirst)) &&
+    (!curSourceArtFirst || !String(artist || '').toLowerCase().includes(curSourceArtFirst))
   ) {
     return false;
   }

@@ -1104,7 +1104,7 @@ export default function SearchView() {
                     return (
                       <div
                         key={song.id || `${song.title}-${idx}`}
-                        className={`track-item ${isThis && isPlaying ? 'track-item-playing' : ''}`}
+                        className={`track-item ${isThis ? 'track-item-playing' : ''}`}
                       >
                         <div
                           className="track-thumbnail-wrap"
@@ -1570,7 +1570,7 @@ export default function SearchView() {
 
                       const handlePlayArtistTrack = () => {
                         if (isThis) {
-                          if (isPlaying) pauseMusic();
+                          if (isPlaying || isPlayerLoading) pauseMusic();
                           else resumeMusic();
                         } else {
                           playMusic(track.name, artistName, trackImg, trackQueue, index);
@@ -1578,7 +1578,7 @@ export default function SearchView() {
                       };
 
                       return (
-                        <div key={track.id || index} className={`track-item ${isThis && isPlaying ? 'track-item-playing' : ''}`}>
+                        <div key={track.id || index} className={`track-item ${isThis ? 'track-item-playing' : ''}`}>
                           {trackImg && (
                             <div className="track-thumbnail-wrap" onClick={handlePlayArtistTrack}>
                               <img
@@ -1648,7 +1648,7 @@ export default function SearchView() {
                               <i className="fab fa-youtube"></i>
                             </a>
                             <div className="track-play" onClick={handlePlayArtistTrack}>
-                              <i className={`fas ${isThis && isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
+                              <i className={isThis && isPlayerLoading ? 'fas fa-spinner fa-spin' : isThis && isPlaying ? 'fas fa-pause' : 'fas fa-play'}></i>
                             </div>
                           </div>
                         </div>
@@ -1775,7 +1775,7 @@ export default function SearchView() {
                     });
                     const handlePlayTrackResult = () => {
                       if (isThis) {
-                        if (isPlaying) pauseMusic();
+                        if (isPlaying || isPlayerLoading) pauseMusic();
                         else resumeMusic();
                       } else {
                         playMusic(trackName, artistName, trackImg, trackQueue, index);
@@ -1791,7 +1791,7 @@ export default function SearchView() {
                             </span>
                           </div>
                         )}
-                        <div className={`track-item ${isThis && isPlaying ? 'track-item-playing' : ''} ${track.isRelated ? 'track-item-related' : ''}`}>
+                        <div className={`track-item ${isThis ? 'track-item-playing' : ''} ${track.isRelated ? 'track-item-related' : ''}`}>
                           <div
                             className="track-thumbnail-wrap"
                             onClick={handlePlayTrackResult}
@@ -1873,7 +1873,7 @@ export default function SearchView() {
                               className="track-play"
                               onClick={handlePlayTrackResult}
                             >
-                              <i className={`fas ${isThis && isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
+                              <i className={isThis && isPlayerLoading ? 'fas fa-spinner fa-spin' : isThis && isPlaying ? 'fas fa-pause' : 'fas fa-play'}></i>
                             </div>
                           </div>
                         </div>

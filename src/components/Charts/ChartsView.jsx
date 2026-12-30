@@ -23,7 +23,7 @@ export default function ChartsView() {
   const songsSectionRef = useRef(null);
 
   const { setPendingArtistSearch, setCurrentView, openModal, showToast } = useUI();
-  const { playMusic, addToQueue, pauseMusic, resumeMusic, prefetchTracks, currentTrack, isPlaying } = usePlayer();
+  const { playMusic, addToQueue, pauseMusic, resumeMusic, prefetchTracks, currentTrack, isPlaying, isLoading: isPlayerLoading } = usePlayer();
   const { isTrackLiked, toggleTrackLike } = useLibrary();
 
   useEffect(() => {
@@ -261,7 +261,7 @@ export default function ChartsView() {
 
               const handleChartPlay = () => {
                 if (isThis) {
-                  if (isPlaying) pauseMusic();
+                  if (isPlaying || isPlayerLoading) pauseMusic();
                   else resumeMusic();
                 } else {
                   playMusic(song.name, artistName, songImg, songsQueue, idx);
@@ -269,7 +269,7 @@ export default function ChartsView() {
               };
 
               return (
-                <div key={song.id || `${song.name}-${idx}`} className={`track-item ${isThis && isPlaying ? 'track-item-playing' : ''}`}>
+                <div key={song.id || `${song.name}-${idx}`} className={`track-item ${isThis ? 'track-item-playing' : ''}`}>
                   <span className={`chart-song-rank ${idx < 3 ? 'chart-song-rank-top' : ''}`}>
                     #{song.rank || idx + 1}
                   </span>
@@ -328,8 +328,8 @@ export default function ChartsView() {
                     >
                       <i className="fab fa-youtube"></i>
                     </a>
-                    <div className="track-play" onClick={handleChartPlay}>
-                      <i className={`fas ${isThis && isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
+                    <div className="track-play" onClick={handleChartPlay} title={isThis && isPlaying ? 'Pause' : isThis && isPlayerLoading ? 'Loading...' : 'Play'}>
+                      <i className={`fas ${isThis && isPlayerLoading ? 'fa-spinner fa-spin' : isThis && isPlaying ? 'fa-pause' : 'fa-play'}`}></i>
                     </div>
                   </div>
                 </div>

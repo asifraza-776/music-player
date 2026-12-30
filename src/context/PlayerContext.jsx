@@ -878,7 +878,15 @@ export function PlayerProvider({ children }) {
 
     const targetIdx = index >= 0 ? index : 0;
     const queueId = (queue && queue[targetIdx]?.id) ? queue[targetIdx].id : null;
-    const newMeta = { track, sourceTitle: track, artist, image, id: queueId };
+    const newMeta = {
+      track,
+      sourceTitle: track,
+      sourceId: queueId,
+      sourceArtist: artist,
+      artist,
+      image,
+      id: queueId,
+    };
     setCurrentTrack(newMeta);
     computeAmbientGlow(image);
     recordPlayHistory(newMeta);
@@ -1010,6 +1018,8 @@ export function PlayerProvider({ children }) {
         const resolvedMeta = {
           track: searchData.title || track,
           sourceTitle: track,
+          sourceId: queueId,
+          sourceArtist: artist,
           artist: searchData.artist || artist,
           image: finalImg,
           id: songId,
@@ -1098,6 +1108,8 @@ export function PlayerProvider({ children }) {
           ...prev,
           track,
           sourceTitle: track,
+          sourceId: queueId,
+          sourceArtist: artist,
           artist,
           image: finalImg,
           streamUrl: null,

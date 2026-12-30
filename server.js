@@ -1684,12 +1684,13 @@ app.get("/api/saavn/search", async (req, res) => {
       }
       song = pickRelevantSong(Array.from(mergedMap.values()));
 
-      // Secondary title-only rescue (first strict artist, then relaxed title-match) to maximize ad-free JioSaavn playback
+      // Secondary title-only rescue (require strict artist match for curated Drama OSTs so covers don't hijack originals)
+      const isCuratedOstRequest = requestedId && curatedOstSongs.some((o) => o.id === requestedId);
       if (!song && cleanTitle) {
         const rescue = cleanTitle.toLowerCase() !== cleanQuery.toLowerCase()
           ? await fetchSaavnRawTracks(cleanTitle, 10)
           : Array.from(mergedMap.values());
-        song = pickRelevantSong(rescue, true) || pickRelevantSong(rescue, false);
+        song = pickRelevantSong(rescue, true) || (isCuratedOstRequest ? null : pickRelevantSong(rescue, false));
       }
     }
 
