@@ -3,9 +3,12 @@
 	"appName": "MelodySphere",
 	"webDir": "dist",
 	"server": {
-		"url": "https://music-player-beta-eight-63.vercel.app",
+		"url": "https://www.melodysphere.online",
 		"androidScheme": "https",
 		"allowNavigation": [
+			"www.melodysphere.online",
+			"melodysphere.online",
+			"*.melodysphere.online",
 			"music-player-beta-eight-63.vercel.app",
 			"*.supabase.co",
 			"accounts.google.com",

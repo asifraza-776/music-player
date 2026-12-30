@@ -1,4 +1,4 @@
-const CACHE_NAME = 'melodysphere-v90-lockscreen-seekbar-controls';
+const CACHE_NAME = 'melodysphere-v105-speed-kb-to-mb-1000';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [

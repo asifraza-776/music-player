@@ -2,7 +2,7 @@
 
 **Ad-Free Music Discovery, High-Quality Streaming, Synced Lyrics, Free MP3 Downloads & Android App**
 
-[![Live App](https://img.shields.io/badge/Live%20App-Vercel-00f2fe?style=for-the-badge&logo=vercel&logoColor=white)](https://music-player-beta-eight-63.vercel.app)
+[![Live App](https://img.shields.io/badge/Live%20App-MelodySphere.online-00f2fe?style=for-the-badge&logo=cloudflare&logoColor=white)](https://www.melodysphere.online)
 [![Download APK](https://img.shields.io/badge/Android%20APK-Download-34d399?style=for-the-badge&logo=android&logoColor=white)](https://github.com/asifraza-776/music-player/releases/download/apk-latest/MelodySphere.apk)
 [![Build Android APK](https://github.com/asifraza-776/music-player/actions/workflows/android-apk.yml/badge.svg)](https://github.com/asifraza-776/music-player/actions/workflows/android-apk.yml)
 
@@ -10,7 +10,7 @@
 
 ## Download & Install
 
-- **Web App / PWA (Mobile & Desktop):** [Open MelodySphere Web App (PWA)](https://music-player-beta-eight-63.vercel.app) — open in Chrome, Edge, or Safari and tap **Install -> Install Web App (PWA)**
+- **Web App / PWA (Mobile & Desktop):** [Open MelodySphere Web App (PWA)](https://www.melodysphere.online) — open in Chrome, Edge, or Safari and tap **Install -> Install Web App (PWA)**
 - **Android App (`.apk`):** [Download MelodySphere.apk](https://github.com/asifraza-776/music-player/releases/download/apk-latest/MelodySphere.apk) — standalone Android APK with lock-screen media controls & 1-tap Google Sign-In
 
 ---
