@@ -62,6 +62,64 @@ export function UIProvider({ children }) {
     activeModalRef.current = activeModal;
   }, [activeModal]);
 
+  // Lock background page scroll whenever any modal (Album, Playlist, Lyrics, Now Playing, etc.) is open
+  const hasActiveModal = Boolean(activeModal);
+  useEffect(() => {
+    if (!hasActiveModal) return;
+
+    const htmlEl = document.documentElement;
+    const bodyEl = document.body;
+    const savedScrollY = window.scrollY || window.pageYOffset || 0;
+    const scrollbarWidth = Math.max(0, window.innerWidth - htmlEl.clientWidth);
+
+    const prevHtmlOverflow = htmlEl.style.overflow;
+    const prevHtmlOverscroll = htmlEl.style.overscrollBehavior;
+    const prevBodyOverflow = bodyEl.style.overflow;
+    const prevBodyOverscroll = bodyEl.style.overscrollBehavior;
+    const prevBodyPosition = bodyEl.style.position;
+    const prevBodyTop = bodyEl.style.top;
+    const prevBodyLeft = bodyEl.style.left;
+    const prevBodyRight = bodyEl.style.right;
+    const prevBodyWidth = bodyEl.style.width;
+    const prevBodyPaddingRight = bodyEl.style.paddingRight;
+
+    htmlEl.classList.add('modal-open');
+    bodyEl.classList.add('modal-open');
+    htmlEl.style.overflow = 'hidden';
+    htmlEl.style.overscrollBehavior = 'none';
+    bodyEl.style.overflow = 'hidden';
+    bodyEl.style.overscrollBehavior = 'none';
+    bodyEl.style.position = 'fixed';
+    bodyEl.style.top = `-${savedScrollY}px`;
+    bodyEl.style.left = '0';
+    bodyEl.style.right = '0';
+    bodyEl.style.width = '100%';
+    if (scrollbarWidth > 0) {
+      bodyEl.style.paddingRight = `${scrollbarWidth}px`;
+    }
+
+    return () => {
+      htmlEl.classList.remove('modal-open');
+      bodyEl.classList.remove('modal-open');
+      htmlEl.style.overflow = prevHtmlOverflow;
+      htmlEl.style.overscrollBehavior = prevHtmlOverscroll;
+      bodyEl.style.overflow = prevBodyOverflow;
+      bodyEl.style.overscrollBehavior = prevBodyOverscroll;
+      bodyEl.style.position = prevBodyPosition;
+      bodyEl.style.top = prevBodyTop;
+      bodyEl.style.left = prevBodyLeft;
+      bodyEl.style.right = prevBodyRight;
+      bodyEl.style.width = prevBodyWidth;
+      bodyEl.style.paddingRight = prevBodyPaddingRight;
+
+      try {
+        window.scrollTo({ top: savedScrollY, behavior: 'instant' });
+      } catch (e) {
+        window.scrollTo(0, savedScrollY);
+      }
+    };
+  }, [hasActiveModal]);
+
   useEffect(() => {
     currentViewRef.current = currentView;
   }, [currentView]);

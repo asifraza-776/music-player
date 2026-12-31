@@ -1504,8 +1504,15 @@ input:-webkit-autofill:active {
     align-items: center;
     justify-content: center;
     padding: 20px;
+    overscroll-behavior: contain;
     animation: fadeIn 0.3s ease;
     transition: padding-bottom 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+html.modal-open,
+body.modal-open {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
 }
 
 /* Ensure desktop modal content stays cleanly centered above active player bar */
@@ -1549,6 +1556,9 @@ body.player-active .modal-overlay {
 .modal-body {
     padding: 25px;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
     color: var(--text-main);
     font-size: 16px;
     line-height: 1.6;
@@ -2156,6 +2166,9 @@ input[type="range"].custom-slider::-moz-range-thumb {
     gap: 8px;
     max-height: 400px;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
     padding-right: 5px;
 }
 
