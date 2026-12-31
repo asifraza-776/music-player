@@ -2311,30 +2311,6 @@ input[type="range"].custom-slider::-moz-range-thumb {
     line-height: 1;
 }
 
-.lyrics-sparkle-dot {
-    position: absolute;
-    top: -2px;
-    right: -2px;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, #fbbf24, #00f2fe);
-    box-shadow: 0 0 8px rgba(0, 242, 254, 0.9);
-    animation: lyricsSparklePulse 2s ease-in-out infinite;
-    pointer-events: none;
-}
-
-@keyframes lyricsSparklePulse {
-    0%, 100% {
-        transform: scale(0.9);
-        opacity: 0.85;
-    }
-    50% {
-        transform: scale(1.22);
-        opacity: 1;
-    }
-}
-
 /* Sleep Timer Button */
 .sleep-glow-btn {
     position: relative;

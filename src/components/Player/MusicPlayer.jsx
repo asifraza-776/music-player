@@ -428,7 +428,6 @@ export default function MusicPlayer() {
                   <path d="M16.5 14.5h4.5" />
                 </svg>
                 <span className="lyrics-btn-label">Lyrics</span>
-                {currentTrack && <span className="lyrics-sparkle-dot" aria-hidden="true"></span>}
               </button>
               <button
                 className={`player-action-btn sleep-glow-btn ${sleepTimer ? 'active' : ''}`}
