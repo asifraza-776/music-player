@@ -3,6 +3,7 @@ import { useUI } from '../../context/UIContext';
 import { usePlayer, EQ_PRESETS } from '../../context/PlayerContext';
 import { useLibrary } from '../../context/LibraryContext';
 import { isTrackOffline, saveTrackOffline, removeOfflineTrack } from '../../utils/offlineCache';
+import { shareTrackLink } from '../../utils/shareUtils';
 
 function formatTime(seconds) {
   if (isNaN(seconds) || seconds < 0) return '0:00';
@@ -26,6 +27,8 @@ export default function NowPlayingModal() {
     setEqPreset,
     playbackRate,
     setPlaybackRate,
+    is8DAudio,
+    toggle8DAudio,
     playbackSource,
     togglePlay,
     pauseMusic,
@@ -130,24 +133,7 @@ export default function NowPlayingModal() {
 
   const downloadUrl = `/api/saavn/download?title=${encodeURIComponent(currentTrack.track)}&artist=${encodeURIComponent(currentTrack.artist || '')}${currentTrack?.streamUrl ? `&url=${encodeURIComponent(currentTrack.streamUrl)}` : ''}`;
 
-  const handleShare = async () => {
-    const shareUrl = `${window.location.origin}/?q=${encodeURIComponent(currentTrack.track)}&type=track#search`;
-    const shareText = `Listen to "${currentTrack.track}" by ${currentTrack.artist || 'Unknown Artist'} on MelodySphere`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: currentTrack.track, text: shareText, url: shareUrl });
-        return;
-      }
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(`${shareText} - ${shareUrl}`);
-        showToast?.('Link copied!', 'Share this song with friends', 'success');
-        return;
-      }
-    } catch (e) {
-      if (e?.name === 'AbortError') return;
-    }
-    showToast?.('Share Ready', shareUrl, 'info');
-  };
+  const handleShare = () => shareTrackLink(currentTrack, showToast);
 
   const handleToggleOffline = async () => {
     if (!currentTrack?.track || savingOffline) return;
@@ -217,15 +203,19 @@ export default function NowPlayingModal() {
             {playbackSource === 'offline' && (
               <span className="offline-ready-pill">OFFLINE</span>
             )}
+            {is8DAudio && (
+              <span className="spatial-8d-pill">8D AUDIO</span>
+            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <button
               type="button"
-              className={`queue-mini-btn ${showAudioPanel ? 'active' : ''}`}
+              id="nowPlayingEqBtn"
+              className={`queue-mini-btn ${showAudioPanel || is8DAudio ? 'active' : ''}`}
               onClick={() => setShowAudioPanel((p) => !p)}
-              title="Equalizer & Speed"
+              title="Equalizer, 8D Audio & Speed"
             >
-              <i className="fas fa-sliders-h"></i> EQ
+              <i className="fas fa-sliders-h"></i> EQ{is8DAudio ? ' • 8D' : ''}
             </button>
             <button
               type="button"
@@ -338,6 +328,29 @@ export default function NowPlayingModal() {
                       {spd}x
                     </button>
                   ))}
+                </div>
+              </div>
+              <div className="audio-eq-row">
+                <span className="audio-eq-label">
+                  <i className="fas fa-headphones-alt"></i> Spatial
+                </span>
+                <div className="audio-eq-chips">
+                  <button
+                    type="button"
+                    id="audio8DBtn"
+                    aria-pressed={is8DAudio}
+                    className={`audio-eq-chip spatial-8d-chip ${is8DAudio ? 'active' : ''}`}
+                    onClick={() => {
+                      toggle8DAudio();
+                      showToast?.(
+                        !is8DAudio ? '8D Spatial Audio ON' : '8D Spatial Audio OFF',
+                        !is8DAudio ? 'Put on earphones for 360° surround feel' : 'Back to stereo center',
+                        'info'
+                      );
+                    }}
+                  >
+                    <i className="fas fa-globe"></i> {is8DAudio ? '8D Audio ON' : '8D Audio (360°)'}
+                  </button>
                 </div>
               </div>
             </div>

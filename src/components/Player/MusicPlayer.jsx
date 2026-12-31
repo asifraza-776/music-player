@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { usePlayer } from '../../context/PlayerContext';
 import { useLibrary } from '../../context/LibraryContext';
 import { useUI } from '../../context/UIContext';
+import { shareTrackLink } from '../../utils/shareUtils';
 
 function formatTime(seconds) {
   if (isNaN(seconds) || seconds < 0) return '0:00';
@@ -24,6 +25,7 @@ export default function MusicPlayer() {
     isLoading,
     ambientGlow,
     sleepTimer,
+    is8DAudio,
     togglePlay,
     playNext,
     playPrevious,
@@ -250,6 +252,7 @@ export default function MusicPlayer() {
                 <div id="playerTitle" className="now-playing-title" title={currentTrack?.track || 'Song Title'}>
                   {currentTrack?.track || 'Song Title'}
                 </div>
+                {is8DAudio && <span className="player-8d-mini-tag">8D</span>}
                 <div className={`equalizer-waves ${isPlaying ? '' : 'paused'}`} id="equalizerWave">
                   <span></span>
                   <span></span>
@@ -299,6 +302,16 @@ export default function MusicPlayer() {
                 title="Play Queue"
               >
                 <i className="fas fa-list-ol"></i>
+              </button>
+              <button
+                type="button"
+                className="player-action-btn player-share-btn"
+                id="playerShareBtn"
+                style={{ display: currentTrack ? 'inline-flex' : 'none' }}
+                onClick={() => currentTrack && shareTrackLink(currentTrack, showToast)}
+                title="Share Song Link"
+              >
+                <i className="fas fa-share-alt"></i>
               </button>
               <a
                 id="downloadBtn"

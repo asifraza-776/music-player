@@ -74,6 +74,7 @@ export function PlayerProvider({ children }) {
   const [recentlyPlayed, setRecentlyPlayed] = useState(loadSavedHistory);
   const [eqPreset, setEqPresetState] = useState(() => localStorage.getItem('melodysphere_eq') || 'normal');
   const [playbackRate, setPlaybackRateState] = useState(1);
+  const [is8DAudio, setIs8DAudioState] = useState(() => localStorage.getItem('melodysphere_8d') === '1');
 
   const audioRef = useRef(null);
   const audioCtxRef = useRef(null);
@@ -85,6 +86,7 @@ export function PlayerProvider({ children }) {
   const eqSourceInitRef = useRef(false);
   const eqPresetRef = useRef(eqPreset);
   const playbackRateRef = useRef(1);
+  const is8DAudioRef = useRef(is8DAudio);
   const ytPlayerRef = useRef(null);
   const ytReadyRef = useRef(false);
   const ytFallbackQueueRef = useRef([]);
@@ -334,6 +336,27 @@ export function PlayerProvider({ children }) {
     }
   }, [eqPreset]);
   useEffect(() => {
+    is8DAudioRef.current = is8DAudio;
+    try {
+      localStorage.setItem('melodysphere_8d', is8DAudio ? '1' : '0');
+    } catch (e) {}
+    const filters = eqFiltersRef.current;
+    const ctx = audioCtxRef.current;
+    if (filters?.panner && filters?.lfoDepth && ctx) {
+      try {
+        filters.lfoDepth.gain.setTargetAtTime(is8DAudio ? 0.88 : 0, ctx.currentTime, 0.08);
+        if (!is8DAudio) {
+          filters.panner.pan.setTargetAtTime(0, ctx.currentTime, 0.08);
+        }
+      } catch (e) {}
+    }
+  }, [is8DAudio]);
+
+  const toggle8DAudio = useCallback(() => {
+    setIs8DAudioState((prev) => !prev);
+  }, []);
+
+  useEffect(() => {
     playbackRateRef.current = playbackRate;
     if (audioRef.current) {
       audioRef.current.playbackRate = playbackRate;
@@ -387,14 +410,34 @@ export function PlayerProvider({ children }) {
         dryGain.gain.value = 1 - rev * 0.45;
         wetGain.gain.value = rev;
 
+        // 8D Spatial Panning Node + Smooth LFO Oscillator (runs on hardware audio thread)
+        const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+        let lfoDepth = null;
+        if (panner) {
+          const lfo = ctx.createOscillator();
+          lfo.type = 'sine';
+          lfo.frequency.value = 0.15;
+          lfoDepth = ctx.createGain();
+          lfoDepth.gain.value = is8DAudioRef.current ? 0.88 : 0;
+          lfo.connect(lfoDepth);
+          lfoDepth.connect(panner.pan);
+          lfo.start();
+        }
+
         source.connect(bass);
         bass.connect(mid);
         mid.connect(treble);
         treble.connect(dryGain);
-        dryGain.connect(analyser);
         treble.connect(convolver);
         convolver.connect(wetGain);
-        wetGain.connect(analyser);
+        if (panner) {
+          dryGain.connect(panner);
+          wetGain.connect(panner);
+          panner.connect(analyser);
+        } else {
+          dryGain.connect(analyser);
+          wetGain.connect(analyser);
+        }
         analyser.connect(ctx.destination);
 
         if (audioRef.current) {
@@ -407,7 +450,7 @@ export function PlayerProvider({ children }) {
         }
 
         audioCtxRef.current = ctx;
-        eqFiltersRef.current = { bass, mid, treble, dryGain, wetGain, convolver };
+        eqFiltersRef.current = { bass, mid, treble, dryGain, wetGain, convolver, panner, lfoDepth };
         analyserRef.current = analyser;
         analyserBufRef.current = new Uint8Array(analyser.frequencyBinCount);
         eqSourceInitRef.current = true;
@@ -1929,6 +1972,9 @@ export function PlayerProvider({ children }) {
         setEqPreset,
         playbackRate,
         setPlaybackRate: setPlaybackRateState,
+        is8DAudio,
+        set8DAudioEnabled: setIs8DAudioState,
+        toggle8DAudio,
         startSleepTimer,
         cancelSleepTimer,
         getVisualizerData,

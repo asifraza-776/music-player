@@ -230,6 +230,22 @@ function MainContent() {
             <i className="fas fa-flag"></i> Report a Problem
           </button>
         </div>
+        <div className="footer-ph-wrap">
+          <a
+            id="footerProductHuntBadge"
+            href="https://www.producthunt.com/products/melodysphere?launch=melodysphere"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ph-footer-badge"
+            title="MelodySphere on Product Hunt"
+          >
+            <span className="ph-badge-p">P</span>
+            <span className="ph-badge-text">
+              <small>FEATURED ON</small>
+              <strong>Product Hunt</strong>
+            </span>
+          </a>
+        </div>
       </div>
 
       {/* Global Modals */}
