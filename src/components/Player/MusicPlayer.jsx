@@ -46,6 +46,16 @@ export default function MusicPlayer() {
   const [showExpandHint, setShowExpandHint] = useState(false);
   const draggingRef = React.useRef(false);
   const touchSwipeRef = React.useRef(null);
+  const touchMovedRef = React.useRef(false);
+  const lastWindowScrollAtRef = React.useRef(0);
+
+  useEffect(() => {
+    const onScroll = () => {
+      lastWindowScrollAtRef.current = Date.now();
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     setImgError(false);
@@ -68,8 +78,12 @@ export default function MusicPlayer() {
     return () => clearTimeout(timer);
   }, [isPlayerVisible, currentTrack?.track]);
 
-  const openNowPlayingWithDismiss = () => {
+  const openNowPlayingWithDismiss = (fromTouchClick = false) => {
     if (!currentTrack) return;
+    if (touchMovedRef.current || Date.now() - lastWindowScrollAtRef.current < 320) {
+      touchMovedRef.current = false;
+      return;
+    }
     if (showExpandHint) {
       setShowExpandHint(false);
       try {
@@ -112,28 +126,49 @@ export default function MusicPlayer() {
 
   const handlePlayerTouchStart = (e) => {
     const tag = (e.target?.tagName || '').toLowerCase();
+    touchMovedRef.current = false;
     if (tag === 'input' || e.touches.length !== 1) {
       touchSwipeRef.current = null;
+      return;
+    }
+    // Ignore touch starts that happen right as the user was scrolling the main page
+    if (Date.now() - lastWindowScrollAtRef.current < 260) {
+      touchSwipeRef.current = null;
+      touchMovedRef.current = true;
       return;
     }
     touchSwipeRef.current = {
       x: e.touches[0].clientX,
       y: e.touches[0].clientY,
+      startedOnAction: Boolean(e.target?.closest?.('.player-quick-actions, .player-actions-cluster, button, a, input')),
     };
+  };
+
+  const handlePlayerTouchMove = (e) => {
+    if (!touchSwipeRef.current || e.touches.length !== 1) return;
+    const dx = Math.abs(e.touches[0].clientX - touchSwipeRef.current.x);
+    const dy = Math.abs(e.touches[0].clientY - touchSwipeRef.current.y);
+    if (dx > 8 || dy > 8) {
+      touchMovedRef.current = true;
+    }
   };
 
   const handlePlayerTouchEnd = (e) => {
     if (!touchSwipeRef.current || !e.changedTouches.length) return;
-    const dx = e.changedTouches[0].clientX - touchSwipeRef.current.x;
-    const dy = e.changedTouches[0].clientY - touchSwipeRef.current.y;
+    const startMeta = touchSwipeRef.current;
+    const dx = e.changedTouches[0].clientX - startMeta.x;
+    const dy = e.changedTouches[0].clientY - startMeta.y;
     touchSwipeRef.current = null;
-    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    if (startMeta.startedOnAction || Date.now() - lastWindowScrollAtRef.current < 260) return;
+
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6) {
       if (dx < 0) {
         playNext(false);
       } else {
         playPrevious();
       }
-    } else if (dy < -48 && Math.abs(dy) > Math.abs(dx) * 1.3 && currentTrack) {
+    } else if (dy < -95 && Math.abs(dy) > Math.abs(dx) * 1.8 && currentTrack) {
+      touchMovedRef.current = false;
       openNowPlayingWithDismiss();
     }
   };
@@ -142,6 +177,7 @@ export default function MusicPlayer() {
     <div
       id="playerContainer"
       onTouchStart={handlePlayerTouchStart}
+      onTouchMove={handlePlayerTouchMove}
       onTouchEnd={handlePlayerTouchEnd}
       style={{
         display: isPlayerVisible ? 'block' : 'none',
