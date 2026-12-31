@@ -3,9 +3,10 @@ import { useUI } from '../../context/UIContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { useLibrary } from '../../context/LibraryContext';
 import { useAuth } from '../../context/AuthContext';
+import { shareOrOpenDialog } from '../../utils/shareUtils';
 
 export default function CollectionModal() {
-  const { activeModal, modalData, closeModal, openModal, showToast } = useUI();
+  const { activeModal, modalData, closeModal, openModal, openShareModal, showToast } = useUI();
   const { playMusic, pauseMusic, resumeMusic, togglePlay, currentTrack, isPlaying, isLoading: isPlayerLoading, activeQueueContext } = usePlayer();
   const { user } = useAuth();
   const {
@@ -323,25 +324,14 @@ export default function CollectionModal() {
                         }
                       }
 
-                      if (navigator.share) {
-                        try {
-                          await navigator.share({
-                            title: collection.title,
-                            text: `Listen to "${collection.title}" on MelodySphere!`,
-                            url: shareUrl,
-                          });
-                          return;
-                        } catch (shareErr) {
-                          if (shareErr?.name === 'AbortError') return;
-                        }
-                      }
-
-                      if (navigator.clipboard?.writeText) {
-                        await navigator.clipboard.writeText(shareUrl);
-                        showToast('Share link copied!', `Send "${collection.title}" to friends`, 'success');
-                      } else {
-                        showToast('Share Link Ready', shareUrl, 'info');
-                      }
+                      await shareOrOpenDialog({
+                        title: collection.title,
+                        text: `Listen to "${collection.title}" on MelodySphere!`,
+                        url: shareUrl,
+                        image: collection.image || '',
+                        openShareModal,
+                        showToast,
+                      });
                     } finally {
                       setSharingCollection(false);
                     }

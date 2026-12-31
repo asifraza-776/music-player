@@ -9,24 +9,36 @@ export function buildSongShareUrl(trackObj) {
   return `${window.location.origin}/?${params.toString()}`;
 }
 
-export async function shareTrackLink(trackObj, showToast) {
-  if (!trackObj || !trackObj.track) return;
-  const shareUrl = buildSongShareUrl(trackObj);
-  const artistName = trackObj.artist || 'Unknown Artist';
-  const shareText = `Listen to "${trackObj.track}" by ${artistName} on MelodySphere`;
-
+export async function shareOrOpenDialog({ title, text, url, image = '', openShareModal, showToast }) {
+  const shareUrl = url || window.location.origin;
   try {
-    if (navigator.share) {
-      await navigator.share({ title: trackObj.track, text: shareText, url: shareUrl });
-      return;
-    }
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(`${shareText} - ${shareUrl}`);
-      showToast?.('Song link copied!', 'Share with friends to play in 1 tap', 'success');
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      await navigator.share({ title, text, url: shareUrl });
       return;
     }
   } catch (e) {
     if (e?.name === 'AbortError') return;
   }
+
+  if (typeof openShareModal === 'function') {
+    openShareModal({ title, text, url: shareUrl, image });
+    return;
+  }
   showToast?.('Share Link Ready', shareUrl, 'info');
+}
+
+export async function shareTrackLink(trackObj, openShareModal, showToast) {
+  if (!trackObj || !trackObj.track) return;
+  const shareUrl = buildSongShareUrl(trackObj);
+  const artistName = trackObj.artist || 'Unknown Artist';
+  const shareText = `Listen to "${trackObj.track}" by ${artistName} on MelodySphere`;
+
+  await shareOrOpenDialog({
+    title: trackObj.track,
+    text: shareText,
+    url: shareUrl,
+    image: trackObj.image || '',
+    openShareModal,
+    showToast,
+  });
 }

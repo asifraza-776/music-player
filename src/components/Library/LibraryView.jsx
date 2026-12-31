@@ -5,6 +5,7 @@ import { useUI } from '../../context/UIContext';
 import { useAuth } from '../../context/AuthContext';
 import { listOfflineTracks, removeOfflineTrack } from '../../utils/offlineCache';
 import { isTrackPlayingMatch } from '../../utils/trackMatch';
+import { shareOrOpenDialog } from '../../utils/shareUtils';
 
 export default function LibraryView() {
   const [activeTab, setActiveTab] = useState('songs');
@@ -12,7 +13,7 @@ export default function LibraryView() {
   const [starterSongs, setStarterSongs] = useState([]);
   const { library, toggleTrackLike, isTrackLiked, toggleAlbumLike, togglePlaylistLike, deletePlaylist, sharePlaylist } = useLibrary();
   const { playMusic, pauseMusic, resumeMusic, currentTrack, isPlaying, recentlyPlayed } = usePlayer();
-  const { openModal, showToast, setCurrentView } = useUI();
+  const { openModal, openShareModal, showToast, setCurrentView } = useUI();
   const { user } = useAuth();
 
   useEffect(() => {
@@ -472,20 +473,14 @@ export default function LibraryView() {
                             const ownerName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || '';
                             const res = await sharePlaylist(pl, ownerName);
                             if (res.success && res.shareUrl) {
-                              try {
-                                if (navigator.share) {
-                                  await navigator.share({ title: pl.name, text: `Listen to my "${pl.name}" playlist on MelodySphere!`, url: res.shareUrl });
-                                  return;
-                                }
-                                if (navigator.clipboard?.writeText) {
-                                  await navigator.clipboard.writeText(res.shareUrl);
-                                  showToast('Playlist link copied!', 'Share it with friends', 'success');
-                                  return;
-                                }
-                              } catch (err) {
-                                if (err?.name === 'AbortError') return;
-                              }
-                              showToast('Share Link Ready', res.shareUrl, 'info');
+                              await shareOrOpenDialog({
+                                title: pl.name,
+                                text: `Listen to my "${pl.name}" playlist on MelodySphere!`,
+                                url: res.shareUrl,
+                                image: pl.image || '',
+                                openShareModal,
+                                showToast,
+                              });
                             } else {
                               showToast('Share failed', res.error || 'Try again', 'error');
                             }

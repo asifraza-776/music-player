@@ -21,6 +21,7 @@ export function UIProvider({ children }) {
   });
   const [activeModal, setActiveModal] = useState(null); // 'collection' | 'lyrics' | 'sleep' | 'createPl' | 'addToPl'
   const [modalData, setModalData] = useState(null);
+  const [shareModalData, setShareModalData] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [deferredPwaPrompt, setDeferredPwaPrompt] = useState(null);
   const [canInstallPWA, setCanInstallPWA] = useState(false);
@@ -62,8 +63,8 @@ export function UIProvider({ children }) {
     activeModalRef.current = activeModal;
   }, [activeModal]);
 
-  // Lock background page scroll whenever any modal (Album, Playlist, Lyrics, Now Playing, etc.) is open
-  const hasActiveModal = Boolean(activeModal);
+  // Lock background page scroll whenever any modal (Album, Playlist, Lyrics, Now Playing, Share, etc.) is open
+  const hasActiveModal = Boolean(activeModal || shareModalData);
   useEffect(() => {
     if (!hasActiveModal) return;
 
@@ -372,6 +373,14 @@ export function UIProvider({ children }) {
     }
   }, []);
 
+  const openShareModal = useCallback((data) => {
+    setShareModalData(data || null);
+  }, []);
+
+  const closeShareModal = useCallback(() => {
+    setShareModalData(null);
+  }, []);
+
   const isStandalone =
     typeof window !== 'undefined' &&
     (window.matchMedia?.('(display-mode: standalone)').matches ||
@@ -400,6 +409,9 @@ export function UIProvider({ children }) {
         modalData,
         openModal,
         closeModal,
+        shareModalData,
+        openShareModal,
+        closeShareModal,
         toasts,
         showToast,
         canInstallPWA,

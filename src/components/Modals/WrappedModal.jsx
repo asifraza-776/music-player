@@ -81,7 +81,7 @@ function detectListeningVibe(songs, likedTracks) {
 }
 
 export default function WrappedModal() {
-  const { activeModal, closeModal, showToast } = useUI();
+  const { activeModal, closeModal, openShareModal, showToast } = useUI();
   const { recentlyPlayed } = usePlayer();
   const { library } = useLibrary();
   const { user } = useAuth();
@@ -341,11 +341,12 @@ export default function WrappedModal() {
     } catch (e) {
       if (e?.name === 'AbortError') return;
     }
-    handleDownload();
-    try {
-      await navigator.clipboard?.writeText(shareText);
-      showToast?.('Card Saved & Caption Copied!', 'Ready to post on WhatsApp/Instagram Story', 'success');
-    } catch (e) {}
+    openShareModal?.({
+      title: 'My MelodySphere Wrapped 2026',
+      text: shareText,
+      url: window.location.origin,
+      image: '',
+    });
   };
 
   return (

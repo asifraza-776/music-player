@@ -13,7 +13,7 @@ function formatTime(seconds) {
 }
 
 export default function NowPlayingModal() {
-  const { activeModal, closeModal, openModal, showToast } = useUI();
+  const { activeModal, closeModal, openModal, openShareModal, showToast } = useUI();
   const {
     currentTrack,
     isPlaying,
@@ -172,7 +172,7 @@ export default function NowPlayingModal() {
 
   const downloadUrl = `/api/saavn/download?title=${encodeURIComponent(currentTrack.track)}&artist=${encodeURIComponent(currentTrack.artist || '')}${currentTrack?.streamUrl ? `&url=${encodeURIComponent(currentTrack.streamUrl)}` : ''}`;
 
-  const handleShare = () => shareTrackLink(currentTrack, showToast);
+  const handleShare = () => shareTrackLink(currentTrack, openShareModal, showToast);
 
   const triggerHeartBurst = () => {
     setHeartBurstKey((k) => k + 1);

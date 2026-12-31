@@ -258,7 +258,7 @@ function getLyricsLines(raw) {
 }
 
 export default function LyricsModal() {
-  const { activeModal, modalData, closeModal, showToast } = useUI();
+  const { activeModal, modalData, closeModal, openShareModal, showToast } = useUI();
   const { currentTrack, currentTime, duration, seekToTime, isPlaying, togglePlay, playNext, playPrevious } = usePlayer();
 
   const [loading, setLoading] = useState(false);
@@ -473,10 +473,12 @@ export default function LyricsModal() {
     } catch (e) {
       if (e?.name === 'AbortError') return;
     }
-    handleDownloadQuoteCard();
-    try {
-      await navigator.clipboard?.writeText(shareText);
-    } catch (e) {}
+    openShareModal?.({
+      title: `${songMeta.title} Lyric Quote`,
+      text: shareText,
+      url: window.location.origin,
+      image: songMeta.image || '',
+    });
   };
 
   useEffect(() => {
