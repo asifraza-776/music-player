@@ -1,10 +1,11 @@
-const CACHE_NAME = 'melodysphere-v106-notifications';
+const CACHE_NAME = 'melodysphere-v107-sharp-logo';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
   '/',
   '/index.html',
   '/offline.html',
+  '/favicon.ico',
   '/favicon.svg',
   '/icon-192.png',
   '/icon-512.png',
