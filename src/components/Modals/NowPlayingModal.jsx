@@ -49,13 +49,52 @@ export default function NowPlayingModal() {
   const [showAudioPanel, setShowAudioPanel] = useState(false);
   const [savingOffline, setSavingOffline] = useState(false);
   const [offlineSaved, setOfflineSaved] = useState(false);
+  const [artDragX, setArtDragX] = useState(0);
+  const [artIsDragging, setArtIsDragging] = useState(false);
+  const [artSlideAnim, setArtSlideAnim] = useState(''); // '', 'exit-left', 'exit-right', 'enter-from-right', 'enter-from-left'
+  const [heartBurstKey, setHeartBurstKey] = useState(0);
+  const [modalDragY, setModalDragY] = useState(0);
+  const [modalIsDragging, setModalIsDragging] = useState(false);
+  const [modalClosing, setModalClosing] = useState(false);
   const draggingRef = useRef(false);
   const canvasRef = useRef(null);
-  const artTouchRef = useRef(null);
+  const modalCardRef = useRef(null);
+  const modalBodyRef = useRef(null);
+  const gestureRef = useRef(null);
+  const lastTapAtRef = useRef(0);
+  const slideTimersRef = useRef([]);
+  const heartTimerRef = useRef(null);
+  const closeTimerRef = useRef(null);
+
+  const clearSlideTimers = () => {
+    slideTimersRef.current.forEach((id) => clearTimeout(id));
+    slideTimersRef.current = [];
+  };
 
   useEffect(() => {
     setImgError(false);
   }, [currentTrack?.image, currentTrack?.track]);
+
+  useEffect(() => {
+    if (activeModal !== 'nowPlaying') {
+      clearSlideTimers();
+      setArtDragX(0);
+      setArtIsDragging(false);
+      setArtSlideAnim('');
+      setModalDragY(0);
+      setModalIsDragging(false);
+      setModalClosing(false);
+      gestureRef.current = null;
+    }
+  }, [activeModal]);
+
+  useEffect(() => {
+    return () => {
+      clearSlideTimers();
+      if (heartTimerRef.current) clearTimeout(heartTimerRef.current);
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const syncOfflineFlag = () => {
@@ -135,6 +174,177 @@ export default function NowPlayingModal() {
 
   const handleShare = () => shareTrackLink(currentTrack, showToast);
 
+  const triggerHeartBurst = () => {
+    setHeartBurstKey((k) => k + 1);
+    if (heartTimerRef.current) clearTimeout(heartTimerRef.current);
+    heartTimerRef.current = setTimeout(() => {
+      setHeartBurstKey(0);
+    }, 900);
+  };
+
+  const handleArtTap = () => {
+    const now = Date.now();
+    if (now - lastTapAtRef.current < 380) {
+      lastTapAtRef.current = 0;
+      triggerHeartBurst();
+      if (!liked) {
+        toggleTrackLike(currentTrack.track, currentTrack.artist, currentTrack.image);
+        showToast?.('Added to Liked Songs', currentTrack.track, 'success');
+      }
+    } else {
+      lastTapAtRef.current = now;
+    }
+  };
+
+  const triggerSmoothMinimize = () => {
+    if (modalClosing) return;
+    setModalIsDragging(false);
+    setModalClosing(true);
+    setModalDragY(typeof window !== 'undefined' ? window.innerHeight : 720);
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
+      setModalClosing(false);
+      setModalDragY(0);
+      closeModal();
+    }, 220);
+  };
+
+  const triggerCoverTrackChange = (direction) => {
+    clearSlideTimers();
+    setArtIsDragging(false);
+    setArtSlideAnim(direction === 'next' ? 'exit-left' : 'exit-right');
+    const t1 = setTimeout(() => {
+      if (direction === 'next') playNext(false);
+      else playPrevious();
+      setArtDragX(0);
+      setArtSlideAnim(direction === 'next' ? 'enter-from-right' : 'enter-from-left');
+      const t2 = setTimeout(() => {
+        setArtSlideAnim('');
+      }, 260);
+      slideTimersRef.current.push(t2);
+    }, 170);
+    slideTimersRef.current.push(t1);
+  };
+
+  const handleGestureStart = (e) => {
+    if (!e.isPrimary || modalClosing) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const interactiveTarget = e.target?.closest?.(
+      'input, button, a, .custom-slider, .ctrl-btn, .ctrl-sub-btn, .repeat-wrapper, .audio-eq-chip'
+    );
+    if (interactiveTarget) return;
+
+    const fromArt = Boolean(e.target?.closest?.('.now-playing-art-wrap'));
+    const fromHeader = Boolean(e.target?.closest?.('.now-playing-modal-header, .now-playing-drag-handle'));
+    if (e.pointerType === 'mouse' && !fromArt && !fromHeader) return;
+
+    const bodyScrollTop = modalBodyRef.current?.scrollTop || 0;
+    const canSwipeMinimize = fromArt || fromHeader || bodyScrollTop <= 2;
+
+    gestureRef.current = {
+      pointerId: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      time: Date.now(),
+      fromArt,
+      canSwipeMinimize,
+      axis: null,
+      moved: false,
+    };
+  };
+
+  const handleGestureMove = (e) => {
+    const g = gestureRef.current;
+    if (!g || e.pointerId !== g.pointerId || modalClosing) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+
+    if (absX > 8 || absY > 8) {
+      g.moved = true;
+    }
+
+    if (!g.axis && (absX > 10 || absY > 10)) {
+      if (g.fromArt && absX > absY * 1.15) {
+        g.axis = 'x';
+        try {
+          modalCardRef.current?.setPointerCapture?.(e.pointerId);
+        } catch (err) {}
+      } else if (dy > 0 && g.canSwipeMinimize && absY > absX * 1.15) {
+        g.axis = 'y';
+        try {
+          modalCardRef.current?.setPointerCapture?.(e.pointerId);
+        } catch (err) {}
+      } else if (dy < 0 && g.fromArt && absY > absX * 1.15) {
+        g.axis = 'ignore';
+      }
+    }
+
+    if (g.axis === 'x' && g.fromArt) {
+      if (e.cancelable) e.preventDefault();
+      const clampedX = Math.max(-150, Math.min(150, dx));
+      setArtIsDragging(true);
+      setArtDragX(clampedX);
+    } else if (g.axis === 'y' && g.canSwipeMinimize) {
+      if (dy > 0) {
+        if (e.cancelable) e.preventDefault();
+        setModalIsDragging(true);
+        setModalDragY(Math.min(460, dy));
+      } else {
+        setModalDragY(0);
+      }
+    }
+  };
+
+  const handleGestureEnd = (e) => {
+    const g = gestureRef.current;
+    if (!g || e.pointerId !== g.pointerId) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    const elapsed = Date.now() - g.time;
+    gestureRef.current = null;
+    try {
+      if (modalCardRef.current?.hasPointerCapture?.(e.pointerId)) {
+        modalCardRef.current.releasePointerCapture(e.pointerId);
+      }
+    } catch (err) {}
+
+    if (g.axis === 'x' && g.fromArt) {
+      setArtIsDragging(false);
+      if (Math.abs(dx) > 55 || (Math.abs(dx) > 32 && elapsed < 220)) {
+        triggerCoverTrackChange(dx < 0 ? 'next' : 'prev');
+      } else {
+        setArtDragX(0);
+      }
+      return;
+    }
+
+    if (g.axis === 'y' && g.canSwipeMinimize) {
+      setModalIsDragging(false);
+      if (dy > 90 || (dy > 45 && elapsed < 240)) {
+        triggerSmoothMinimize();
+      } else {
+        setModalDragY(0);
+      }
+      return;
+    }
+
+    if (g.fromArt && !g.moved) {
+      handleArtTap();
+    }
+  };
+
+  const handleGestureCancel = (e) => {
+    const g = gestureRef.current;
+    if (g && e?.pointerId !== undefined && e.pointerId !== g.pointerId) return;
+    gestureRef.current = null;
+    setArtIsDragging(false);
+    setArtDragX(0);
+    setModalIsDragging(false);
+    if (!modalClosing) setModalDragY(0);
+  };
+
   const handleToggleOffline = async () => {
     if (!currentTrack?.track || savingOffline) return;
     if (offlineSaved) {
@@ -176,18 +386,56 @@ export default function NowPlayingModal() {
 
   const speeds = [0.75, 0.85, 1, 1.25, 1.5];
 
+  const isEnteringArt = artSlideAnim === 'enter-from-right' || artSlideAnim === 'enter-from-left';
+  let artTransform = isEnteringArt ? undefined : 'translateX(0px) rotate(0deg) scale(1)';
+  let artOpacity = isEnteringArt ? undefined : 1;
+  let artTransition = isEnteringArt
+    ? undefined
+    : 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, box-shadow 0.25s ease';
+
+  if (artIsDragging) {
+    const rot = (artDragX * 0.065).toFixed(2);
+    const scale = Math.max(0.92, 1 - Math.abs(artDragX) / 950).toFixed(3);
+    artTransform = `translateX(${artDragX}px) rotate(${rot}deg) scale(${scale})`;
+    artOpacity = Math.max(0.45, 1 - Math.abs(artDragX) / 240);
+    artTransition = 'none';
+  } else if (artSlideAnim === 'exit-left') {
+    artTransform = 'translateX(-165px) rotate(-10deg) scale(0.88)';
+    artOpacity = 0;
+    artTransition = 'transform 0.17s ease-in, opacity 0.17s ease-in';
+  } else if (artSlideAnim === 'exit-right') {
+    artTransform = 'translateX(165px) rotate(10deg) scale(0.88)';
+    artOpacity = 0;
+    artTransition = 'transform 0.17s ease-in, opacity 0.17s ease-in';
+  }
+
+  const overlayBgOpacity = modalDragY > 0 ? Math.max(0.18, 1 - modalDragY / 420) : 1;
+
   return (
     <div
       id="nowPlayingModal"
       className="modal-overlay"
-      style={{ display: 'flex' }}
+      style={{
+        display: 'flex',
+        opacity: modalClosing ? 0 : overlayBgOpacity,
+        transition: modalIsDragging ? 'none' : 'opacity 0.22s ease',
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) closeModal();
       }}
     >
       <div
+        ref={modalCardRef}
         className="modal-card now-playing-modal-card"
-        style={{ '--np-glow': ambientGlow || 'rgba(0, 242, 254, 0.38)' }}
+        onPointerDown={handleGestureStart}
+        onPointerMove={handleGestureMove}
+        onPointerUp={handleGestureEnd}
+        onPointerCancel={handleGestureCancel}
+        style={{
+          '--np-glow': ambientGlow || 'rgba(0, 242, 254, 0.38)',
+          transform: modalDragY > 0 ? `translateY(${modalDragY}px)` : 'translateY(0px)',
+          transition: modalIsDragging ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
       >
         {currentTrack.image && !imgError && (
           <div
@@ -196,6 +444,9 @@ export default function NowPlayingModal() {
             aria-hidden="true"
           />
         )}
+        <div className="now-playing-drag-handle" aria-hidden="true">
+          <span></span>
+        </div>
         <div className="modal-header now-playing-modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <i className="fas fa-compact-disc fa-spin" style={{ color: 'var(--neon-cyan)', animationDuration: isPlaying ? '4s' : '0s' }}></i>
@@ -229,27 +480,16 @@ export default function NowPlayingModal() {
           </div>
         </div>
 
-        <div className="modal-body now-playing-modal-body">
+        <div ref={modalBodyRef} className="modal-body now-playing-modal-body">
           <div className="now-playing-hero-grid">
             <div className="now-playing-hero-media">
               <div
-                className="now-playing-art-wrap"
-                onTouchStart={(e) => {
-                  if (e.touches.length === 1) {
-                    artTouchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-                  }
-                }}
-                onTouchEnd={(e) => {
-                  if (!artTouchRef.current || !e.changedTouches.length) return;
-                  const dx = e.changedTouches[0].clientX - artTouchRef.current.x;
-                  const dy = e.changedTouches[0].clientY - artTouchRef.current.y;
-                  artTouchRef.current = null;
-                  if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-                    if (dx < 0) playNext(false);
-                    else playPrevious();
-                  }
-                }}
+                className={`now-playing-art-wrap ${artSlideAnim === 'enter-from-right' ? 'np-enter-right' : ''} ${artSlideAnim === 'enter-from-left' ? 'np-enter-left' : ''}`}
+                title="Swipe left/right for Next/Prev • Double-tap to Like"
                 style={{
+                  transform: artTransform,
+                  opacity: artOpacity,
+                  transition: artTransition,
                   boxShadow: ambientGlow
                     ? `0 18px 45px rgba(0, 0, 0, 0.7), 0 0 36px ${ambientGlow}`
                     : '0 18px 45px rgba(0, 0, 0, 0.7)',
@@ -260,11 +500,17 @@ export default function NowPlayingModal() {
                     src={currentTrack.image}
                     alt={currentTrack.track}
                     className="now-playing-art-img"
+                    draggable={false}
                     onError={() => setImgError(true)}
                   />
                 ) : (
                   <div className="now-playing-art-fallback">
                     <i className="fas fa-music"></i>
+                  </div>
+                )}
+                {heartBurstKey > 0 && (
+                  <div key={heartBurstKey} className="now-playing-heart-burst" aria-hidden="true">
+                    <i className="fas fa-heart"></i>
                   </div>
                 )}
               </div>

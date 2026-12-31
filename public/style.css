@@ -4266,6 +4266,28 @@ body.player-active .toast-container {
     z-index: 1;
 }
 
+.now-playing-drag-handle {
+    position: relative;
+    z-index: 1;
+    flex-shrink: 0;
+    display: flex;
+    justify-content: center;
+    padding: 8px 0 2px;
+    cursor: grab;
+    touch-action: none;
+}
+
+.now-playing-drag-handle span {
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.28);
+}
+
+.now-playing-modal-header {
+    touch-action: none;
+}
+
 .now-playing-minimize-btn {
     width: 32px;
     height: 32px;
@@ -4320,6 +4342,7 @@ body.player-active .toast-container {
 }
 
 .now-playing-art-wrap {
+    position: relative;
     width: 210px;
     height: 210px;
     flex-shrink: 0;
@@ -4330,7 +4353,81 @@ body.player-active .toast-container {
     display: flex;
     align-items: center;
     justify-content: center;
-    animation: modalPopIn 0.25s ease;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    will-change: transform, opacity;
+}
+
+.now-playing-art-wrap.np-enter-right {
+    animation: npSlideInRight 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.now-playing-art-wrap.np-enter-left {
+    animation: npSlideInLeft 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes npSlideInRight {
+    from {
+        opacity: 0;
+        transform: translateX(70px) rotate(5deg) scale(0.93);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0) rotate(0deg) scale(1);
+    }
+}
+
+@keyframes npSlideInLeft {
+    from {
+        opacity: 0;
+        transform: translateX(-70px) rotate(-5deg) scale(0.93);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0) rotate(0deg) scale(1);
+    }
+}
+
+.now-playing-heart-burst {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 4;
+    animation: npHeartPop 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.now-playing-heart-burst i {
+    font-size: 72px;
+    color: #ff2e63;
+    filter: drop-shadow(0 0 18px rgba(255, 46, 99, 0.88)) drop-shadow(0 6px 16px rgba(0, 0, 0, 0.55));
+}
+
+@keyframes npHeartPop {
+    0% {
+        opacity: 0;
+        transform: scale(0.25);
+    }
+    28% {
+        opacity: 1;
+        transform: scale(1.22);
+    }
+    48% {
+        opacity: 1;
+        transform: scale(0.94);
+    }
+    68% {
+        opacity: 0.96;
+        transform: scale(1.06);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.32);
+    }
 }
 
 @keyframes modalPopIn {
