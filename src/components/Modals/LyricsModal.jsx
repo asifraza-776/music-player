@@ -514,7 +514,7 @@ export default function LyricsModal() {
       }}
     >
       <div
-        className={`modal-card ${partyMode ? 'lyrics-party-card' : ''}`}
+        className={`modal-card lyrics-modal-card ${quoteMode ? 'lyrics-quote-modal-card' : ''} ${partyMode ? 'lyrics-party-card' : ''}`}
         style={
           partyMode && currentTrack?.image
             ? {
@@ -525,9 +525,9 @@ export default function LyricsModal() {
             : undefined
         }
       >
-        <div className="modal-header">
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <div className="modal-header lyrics-modal-header">
+          <div className="lyrics-modal-heading">
+            <div className="lyrics-modal-title-row">
               <h3 id="lyricsTitle" style={{ fontSize: '18px', fontWeight: 700, color: '#fff' }}>
                 {songMeta.title ? `${songMeta.title} Lyrics` : 'Song Lyrics'}
               </h3>
@@ -537,17 +537,17 @@ export default function LyricsModal() {
                 </span>
               )}
             </div>
-            <p id="lyricsArtist" style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
+            <p id="lyricsArtist" className="lyrics-modal-artist">
               {songMeta.artist}
               {syncedLines.length > 0 && isPlayingSameSong ? ' • Tap any line to jump' : ''}
             </p>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div className="lyrics-header-actions">
             {quoteSourceLines.length > 0 && (
               <button
                 type="button"
                 id="lyricsQuoteModeBtn"
-                className={`queue-mini-btn ${quoteMode ? 'active' : ''}`}
+                className={`queue-mini-btn lyrics-hdr-pill ${quoteMode ? 'active' : ''}`}
                 onClick={handleOpenQuoteCard}
                 title="Create Shareable Lyric Quote Card for WhatsApp/Instagram"
               >
@@ -557,7 +557,7 @@ export default function LyricsModal() {
             <button
               type="button"
               id="lyricsPartyBtn"
-              className={`queue-mini-btn ${partyMode ? 'active' : ''}`}
+              className={`queue-mini-btn lyrics-hdr-pill ${partyMode ? 'active' : ''}`}
               onClick={() => {
                 setQuoteMode(false);
                 setPartyMode((p) => !p);
@@ -569,15 +569,23 @@ export default function LyricsModal() {
             {syncedLines.length > 0 && isPlayingSameSong && !quoteMode && (
               <button
                 type="button"
-                className={`queue-mini-btn ${autoScroll ? 'active' : ''}`}
+                className={`queue-mini-btn lyrics-hdr-pill ${autoScroll ? 'active' : ''}`}
                 onClick={() => setAutoScroll((p) => !p)}
                 title="Toggle auto-scroll"
               >
                 <i className="fas fa-crosshairs"></i> Sync
               </button>
             )}
-            <i className="fas fa-times close-modal" onClick={closeModal}></i>
           </div>
+          <button
+            type="button"
+            className="lyrics-close-btn"
+            onClick={closeModal}
+            title="Close Lyrics"
+            aria-label="Close Lyrics"
+          >
+            <i className="fas fa-times"></i>
+          </button>
         </div>
         <div
           className="modal-body"
