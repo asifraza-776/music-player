@@ -4471,6 +4471,124 @@ app.post("/api/notifications/broadcast", async (req, res) => {
   }
 });
 
+// Party Mode Hybrid Canvas: Fetch official MP4 music video preview clip (iTunes Music Video API)
+const canvasVideoCache = new Map();
+const CANVAS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
+function cleanCanvasTerm(str) {
+  return String(str || '')
+    .replace(/\((?:from|feat|ft|with|lofi|slowed|reverb|unplugged)[^)]*\)/gi, ' ')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\b(?:lofi\s*mix|slowed\s*\+?\s*reverb|remix|acoustic|by artist \w+)\b/gi, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function queryItunesMusicVideo(term, country = '') {
+  if (!term) return [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const countryParam = country ? `&country=${encodeURIComponent(country)}` : '';
+    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=musicVideo&entity=musicVideo${countryParam}&limit=8`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data?.results) ? data.results : [];
+  } catch (e) {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function pickBestMusicVideoMatch(results, cleanTitle, cleanArtist) {
+  if (!Array.isArray(results) || results.length === 0) return null;
+  const titleWords = cleanTitle.toLowerCase().split(/\s+/).filter((w) => w.length >= 2);
+  const artistWords = cleanArtist.toLowerCase().split(/\s+/).filter((w) => w.length >= 3);
+
+  let best = null;
+  let bestScore = -1;
+  for (const item of results) {
+    const previewUrl = item?.previewUrl;
+    if (!previewUrl || !/^https?:\/\//i.test(previewUrl)) continue;
+    const itemTitle = cleanCanvasTerm(item.trackName || item.trackCensoredName || '').toLowerCase();
+    const itemArtist = cleanCanvasTerm(item.artistName || '').toLowerCase();
+    if (!itemTitle) continue;
+
+    let titleHits = 0;
+    for (const w of titleWords) {
+      if (itemTitle.includes(w)) titleHits += 1;
+    }
+    if (titleWords.length > 0 && titleHits === 0) continue;
+
+    let artistHits = 0;
+    for (const w of artistWords) {
+      if (itemArtist.includes(w)) artistHits += 1;
+    }
+
+    let score = (titleHits / Math.max(1, titleWords.length)) * 10 + artistHits * 3;
+    if (itemTitle === cleanTitle.toLowerCase()) score += 6;
+    if (score > bestScore) {
+      bestScore = score;
+      best = item;
+    }
+  }
+  return best;
+}
+
+app.get("/api/saavn/canvas", async (req, res) => {
+  res.setHeader("Cache-Control", "public, max-age=3600, s-maxage=21600, stale-while-revalidate=43200");
+  const rawTitle = String(req.query.title || '').trim();
+  const rawArtist = String(req.query.artist || '').trim();
+  if (!rawTitle) {
+    return res.json({ success: true, videoUrl: null });
+  }
+
+  const cleanTitle = cleanCanvasTerm(rawTitle);
+  const firstArtist = cleanCanvasTerm(rawArtist.split(',')[0] || '');
+  const cacheKey = `${cleanTitle.toLowerCase()}::${firstArtist.toLowerCase()}`;
+
+  const cached = canvasVideoCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < CANVAS_CACHE_TTL_MS) {
+    return res.json(cached.payload);
+  }
+
+  try {
+    const searchTerm = [cleanTitle, firstArtist].filter(Boolean).join(' ').trim();
+    let results = await queryItunesMusicVideo(searchTerm, 'IN');
+    let match = pickBestMusicVideoMatch(results, cleanTitle, firstArtist);
+
+    if (!match) {
+      results = await queryItunesMusicVideo(searchTerm, '');
+      match = pickBestMusicVideoMatch(results, cleanTitle, firstArtist);
+    }
+
+    if (!match && firstArtist) {
+      results = await queryItunesMusicVideo(cleanTitle, 'IN');
+      match = pickBestMusicVideoMatch(results, cleanTitle, firstArtist);
+    }
+
+    const payload = {
+      success: true,
+      videoUrl: match?.previewUrl || null,
+      trackName: match?.trackName || null,
+      artistName: match?.artistName || null,
+      source: match ? 'itunes-music-video' : 'motion-fallback',
+    };
+
+    if (canvasVideoCache.size >= 500) {
+      const oldestKey = canvasVideoCache.keys().next().value;
+      if (oldestKey) canvasVideoCache.delete(oldestKey);
+    }
+    canvasVideoCache.set(cacheKey, { ts: Date.now(), payload });
+    return res.json(payload);
+  } catch (err) {
+    return res.json({ success: true, videoUrl: null, source: 'motion-fallback' });
+  }
+});
+
 // Lightweight 20-byte ping endpoint for real-time network latency meter
 app.get("/api/ping", (req, res) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");

@@ -259,13 +259,22 @@ function getLyricsLines(raw) {
 
 export default function LyricsModal() {
   const { activeModal, modalData, closeModal, openShareModal, showToast } = useUI();
-  const { currentTrack, currentTime, duration, seekToTime, isPlaying, togglePlay, playNext, playPrevious } = usePlayer();
+  const { currentTrack, currentTime, duration, seekToTime, isPlaying, togglePlay, playNext, playPrevious, getVisualizerData } = usePlayer();
 
   const [loading, setLoading] = useState(false);
   const [lyrics, setLyrics] = useState('');
   const [syncedRaw, setSyncedRaw] = useState('');
   const [autoScroll, setAutoScroll] = useState(true);
   const [partyMode, setPartyMode] = useState(false);
+  const [partyVisualMode, setPartyVisualMode] = useState(() => {
+    try {
+      return localStorage.getItem('melodysphere_party_bg_mode') === 'motion' ? 'motion' : 'auto';
+    } catch (e) {
+      return 'auto';
+    }
+  });
+  const [canvasVideoUrl, setCanvasVideoUrl] = useState(null);
+  const [canvasVideoReady, setCanvasVideoReady] = useState(false);
   const [quoteMode, setQuoteMode] = useState(false);
   const [selectedQuoteIndices, setSelectedQuoteIndices] = useState([]);
   const [quotePalette, setQuotePalette] = useState('cyber');
@@ -274,9 +283,16 @@ export default function LyricsModal() {
 
   const activeLineRef = useRef(null);
   const lyricsBodyRef = useRef(null);
+  const partyCanvasRef = useRef(null);
 
   useEffect(() => {
-    if (activeModal !== 'lyrics') return;
+    if (activeModal !== 'lyrics') {
+      setPartyMode(false);
+      setQuoteMode(false);
+      setCanvasVideoUrl(null);
+      setCanvasVideoReady(false);
+      return;
+    }
 
     const track = modalData?.track || modalData?.title || currentTrack?.track || '';
     const artist = modalData?.artist || currentTrack?.artist || '';
@@ -285,10 +301,11 @@ export default function LyricsModal() {
 
     setSongMeta({ title: track, artist, image });
     setAutoScroll(true);
-    setPartyMode(false);
     setQuoteMode(false);
     setSelectedQuoteIndices([]);
     setQuoteCardUrl('');
+    setCanvasVideoUrl(null);
+    setCanvasVideoReady(false);
 
     if (!track) {
       setLyrics('Please play a song first to view lyrics!');
@@ -504,7 +521,128 @@ export default function LyricsModal() {
     return () => cancelAnimationFrame(rafId);
   }, [activeModal, activeLineIndex, autoScroll, partyMode, syncedLines.length]);
 
+  // Hybrid Party Mode: Fetch looping MP4 music video clip when in auto mode
+  useEffect(() => {
+    if (activeModal !== 'lyrics' || !partyMode || partyVisualMode !== 'auto' || !songMeta.title) {
+      setCanvasVideoUrl(null);
+      setCanvasVideoReady(false);
+      return;
+    }
+
+    let cancelled = false;
+    setCanvasVideoReady(false);
+    const params = new URLSearchParams({
+      title: songMeta.title,
+      artist: songMeta.artist || '',
+    });
+
+    fetch(`/api/saavn/canvas?${params.toString()}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled && data?.success && data?.videoUrl) {
+          setCanvasVideoUrl(data.videoUrl);
+        } else if (!cancelled) {
+          setCanvasVideoUrl(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCanvasVideoUrl(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeModal, partyMode, partyVisualMode, songMeta.title, songMeta.artist]);
+
+  // Live Motion Canvas Fallback (Beat-synced ambient bokeh particles + pulse glow)
+  useEffect(() => {
+    if (activeModal !== 'lyrics' || !partyMode) return;
+    const canvas = partyCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let rafId = null;
+    const cs = getComputedStyle(document.documentElement);
+    const c1 = cs.getPropertyValue('--neon-cyan').trim() || '#00f2fe';
+    const c2 = cs.getPropertyValue('--neon-pink').trim() || '#ff0844';
+
+    const particles = Array.from({ length: 18 }, (_, i) => ({
+      x: (i * 0.17 + 0.08) % 1,
+      y: (i * 0.29 + 0.11) % 1,
+      vx: ((i % 2 === 0 ? 1 : -1) * (0.00025 + (i % 5) * 0.00008)),
+      vy: -(0.0003 + (i % 4) * 0.0001),
+      r: 18 + (i % 5) * 14,
+      color: i % 2 === 0 ? c1 : c2,
+      alpha: 0.12 + (i % 3) * 0.06,
+    }));
+
+    const renderFrame = () => {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      let energy = 0.15;
+      if (isPlaying && getVisualizerData) {
+        const bands = getVisualizerData(12);
+        const bass = ((bands[0] || 0) + (bands[1] || 0) + (bands[2] || 0)) / 3;
+        energy = Math.max(0.15, Math.min(1, bass));
+      }
+
+      // Subtle beat glow behind active center line
+      const centerGlow = ctx.createRadialGradient(w * 0.5, h * 0.48, 12, w * 0.5, h * 0.48, Math.max(w, h) * (0.28 + energy * 0.22));
+      centerGlow.addColorStop(0, `rgba(0, 242, 254, ${(0.08 + energy * 0.16).toFixed(3)})`);
+      centerGlow.addColorStop(0.55, `rgba(255, 8, 68, ${(0.05 + energy * 0.11).toFixed(3)})`);
+      centerGlow.addColorStop(1, 'transparent');
+      ctx.fillStyle = centerGlow;
+      ctx.fillRect(0, 0, w, h);
+
+      const speedBoost = isPlaying ? 0.8 + energy * 1.4 : 0.35;
+      for (const p of particles) {
+        p.x = (p.x + p.vx * speedBoost + 1) % 1;
+        p.y += p.vy * speedBoost;
+        if (p.y < -0.15) p.y = 1.15;
+
+        const px = p.x * w;
+        const py = p.y * h;
+        const pr = p.r * (0.85 + energy * 0.45);
+        const grad = ctx.createRadialGradient(px, py, 0, px, py, pr);
+        grad.addColorStop(0, p.color);
+        grad.addColorStop(1, 'transparent');
+        ctx.save();
+        ctx.globalAlpha = p.alpha * (0.7 + energy * 0.7);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    rafId = requestAnimationFrame(renderFrame);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [activeModal, partyMode, isPlaying, getVisualizerData]);
+
+  const togglePartyVisualMode = () => {
+    const next = partyVisualMode === 'auto' ? 'motion' : 'auto';
+    setPartyVisualMode(next);
+    try {
+      localStorage.setItem('melodysphere_party_bg_mode', next);
+    } catch (e) {}
+    showToast?.(
+      next === 'auto' ? 'Party Video Loop ON' : 'Live Motion Canvas ON',
+      next === 'auto' ? 'Plays looping clip when available' : 'Data-saver animated artwork + beats',
+      'info'
+    );
+  };
+
   if (activeModal !== 'lyrics') return null;
+
+  const partyArtUrl = songMeta.image || currentTrack?.image || '';
 
   return (
     <div
@@ -517,16 +655,43 @@ export default function LyricsModal() {
     >
       <div
         className={`modal-card lyrics-modal-card ${quoteMode ? 'lyrics-quote-modal-card' : ''} ${partyMode ? 'lyrics-party-card' : ''}`}
-        style={
-          partyMode && currentTrack?.image
-            ? {
-                backgroundImage: `linear-gradient(rgba(10, 12, 24, 0.78), rgba(8, 8, 18, 0.92)), url(${currentTrack.image})`,
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-              }
-            : undefined
-        }
       >
+        {partyMode && (
+          <div className="lyrics-party-bg-stage" aria-hidden="true">
+            {partyArtUrl && (
+              <div
+                className={`lyrics-party-motion-bg ${isPlaying ? 'playing' : ''}`}
+                style={{ backgroundImage: `url(${partyArtUrl})` }}
+              />
+            )}
+            <canvas
+              ref={partyCanvasRef}
+              id="lyricsPartyParticles"
+              className="lyrics-party-particles"
+              width={480}
+              height={360}
+            />
+            {partyVisualMode === 'auto' && canvasVideoUrl && (
+              <video
+                key={canvasVideoUrl}
+                id="lyricsPartyVideo"
+                className={`lyrics-party-video ${canvasVideoReady ? 'ready' : ''}`}
+                src={canvasVideoUrl}
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="auto"
+                onCanPlay={() => setCanvasVideoReady(true)}
+                onError={() => {
+                  setCanvasVideoReady(false);
+                  setCanvasVideoUrl(null);
+                }}
+              />
+            )}
+            <div className="lyrics-party-scrim" />
+          </div>
+        )}
         <div className="modal-header lyrics-modal-header">
           <div className="lyrics-modal-heading">
             <div className="lyrics-modal-title-row">
@@ -568,6 +733,18 @@ export default function LyricsModal() {
             >
               <i className={`fas ${partyMode ? 'fa-compress' : 'fa-expand'}`}></i> {partyMode ? 'Exit Party' : 'Party Mode'}
             </button>
+            {partyMode && (
+              <button
+                type="button"
+                id="lyricsPartyBgBtn"
+                className={`queue-mini-btn lyrics-hdr-pill ${partyVisualMode === 'auto' && canvasVideoReady ? 'active' : ''}`}
+                onClick={togglePartyVisualMode}
+                title={partyVisualMode === 'auto' ? 'Switch to Motion Only (Data Saver)' : 'Enable Video Loop (when available)'}
+              >
+                <i className={`fas ${partyVisualMode === 'auto' && canvasVideoReady ? 'fa-film' : 'fa-magic'}`}></i>{' '}
+                {partyVisualMode === 'motion' ? 'Motion' : canvasVideoReady ? 'Video Loop' : 'Motion'}
+              </button>
+            )}
             {syncedLines.length > 0 && isPlayingSameSong && !quoteMode && (
               <button
                 type="button"
