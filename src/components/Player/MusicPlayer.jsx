@@ -400,12 +400,35 @@ export default function MusicPlayer() {
 
             <div className="player-right">
               <button
-                className="player-action-btn lyrics-glow-btn"
+                className="player-action-btn lyrics-glow-btn player-lyrics-pill-btn"
                 id="lyricsBtn"
                 onClick={() => currentTrack && openModal('lyrics', currentTrack)}
-                title="View Lyrics"
+                title="Lyrics • Party Mode & Quote Card"
+                aria-label="Lyrics, Party Mode and Quote Card"
               >
-                <i className="fas fa-quote-right"></i>
+                <svg
+                  className="lyrics-mic-svg"
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="6" y="2.5" width="5.5" height="10" rx="2.75" />
+                  <path d="M3.5 9.5a5.25 5.25 0 0 0 10.5 0" />
+                  <path d="M8.75 14.75V20.5" />
+                  <path d="M5.75 20.5h6" />
+                  <path d="M16.5 5.5h4.5" />
+                  <path d="M16.5 10h3.5" />
+                  <path d="M16.5 14.5h4.5" />
+                </svg>
+                <span className="lyrics-btn-label">Lyrics</span>
+                {currentTrack && <span className="lyrics-sparkle-dot" aria-hidden="true"></span>}
               </button>
               <button
                 className={`player-action-btn sleep-glow-btn ${sleepTimer ? 'active' : ''}`}

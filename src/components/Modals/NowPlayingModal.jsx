@@ -730,9 +730,29 @@ export default function NowPlayingModal() {
               type="button"
               className="player-action-btn np-action-btn np-btn-lyrics lyrics-glow-btn"
               onClick={() => openModal('lyrics', currentTrack)}
-              title="View Lyrics"
+              title="Lyrics • Party Mode & Quote Card"
+              aria-label="Lyrics, Party Mode and Quote Card"
             >
-              <i className="fas fa-quote-right"></i>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="6" y="2.5" width="5.5" height="10" rx="2.75" />
+                <path d="M3.5 9.5a5.25 5.25 0 0 0 10.5 0" />
+                <path d="M8.75 14.75V20.5" />
+                <path d="M5.75 20.5h6" />
+                <path d="M16.5 5.5h4.5" />
+                <path d="M16.5 10h3.5" />
+                <path d="M16.5 14.5h4.5" />
+              </svg>
             </button>
             <button
               type="button"
