@@ -217,6 +217,28 @@ function MainContent() {
             <p>Cache your favorite tracks locally inside the app for smooth offline listening even on slow networks.</p>
           </div>
         </section>
+
+        <section className="faq-seo-strip" aria-label="Frequently Asked Questions about MelodySphere">
+          <h2 className="faq-seo-heading"><i className="fas fa-question-circle"></i> About MelodySphere — Quick FAQ</h2>
+          <div className="faq-seo-grid">
+            <details className="faq-seo-item">
+              <summary>What is MelodySphere (melodysphere.online)?</summary>
+              <p>MelodySphere is a free, ad-free music streaming web app and PWA where you can stream Bollywood, Punjabi, Bhojpuri, Bengali, and Drama OST songs, explore curated Smart Mixes, and listen to 24/7 live FM radio.</p>
+            </details>
+            <details className="faq-seo-item">
+              <summary>Does MelodySphere include an equalizer, 8D audio, and synced lyrics?</summary>
+              <p>Yes. MelodySphere includes a 5-band equalizer with Slowed + Reverb and Bass Boost presets, 360-degree 8D Spatial Audio, time-synced karaoke lyrics, fullscreen Party Mode visuals, and shareable 1080x1350 Lyric Quote Cards.</p>
+            </details>
+            <details className="faq-seo-item">
+              <summary>Can I save songs offline and sync playlists across devices?</summary>
+              <p>Yes. You can cache songs inside the app for offline playback on slow networks and sync your liked tracks and custom playlists across mobile and desktop.</p>
+            </details>
+            <details className="faq-seo-item">
+              <summary>Is MelodySphere free on phone and laptop?</summary>
+              <p>Yes. MelodySphere works completely free with zero audio ads on desktop browsers, mobile browsers, installable PWAs, and Android.</p>
+            </details>
+          </div>
+        </section>
       </div>
 
       <div className="footer">
