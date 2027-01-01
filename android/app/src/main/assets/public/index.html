@@ -6,15 +6,134 @@
     <title>MelodySphere - Stream Free Music & Playlists</title>
     
     <!-- Favicon & App Icon -->
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
-    <link rel="apple-touch-icon" href="/icon-192.png">
+    <link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=2">
+    <link rel="apple-touch-icon" href="/icon-192.png?v=2">
     
     <!-- PWA Manifest -->
     <link rel="manifest" href="/manifest.json">
     
-    <!-- SEO Meta Tags -->
+    <!-- SEO & Social Share Meta Tags -->
     <meta name="description" content="Discover millions of songs, albums, and artists. Explore top charts and experience seamless ad-free music playback with MelodySphere.">
+    <link rel="canonical" href="https://www.melodysphere.online/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="MelodySphere">
+    <meta property="og:title" content="MelodySphere - Stream Free Ad-Free Music & Playlists">
+    <meta property="og:description" content="Discover trending songs, smart mixes, live FM radio, slowed & reverb equalizer, and synced lyrics on MelodySphere.">
+    <meta property="og:url" content="https://www.melodysphere.online/">
+    <meta property="og:image" content="https://www.melodysphere.online/icon-512.png?v=2">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="MelodySphere - Stream Free Ad-Free Music & Playlists">
+    <meta name="twitter:description" content="Ad-free music discovery, smart mixes, live radio, equalizer & synced lyrics.">
+    <meta name="twitter:image" content="https://www.melodysphere.online/icon-512.png?v=2">
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://www.melodysphere.online/#organization",
+            "name": "MelodySphere",
+            "url": "https://www.melodysphere.online/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://www.melodysphere.online/icon-512.png?v=2",
+              "width": 512,
+              "height": 512
+            },
+            "sameAs": [
+              "https://www.producthunt.com/products/melodysphere?launch=melodysphere",
+              "https://medium.com/@asifazhar92/how-i-built-melodysphere-ad-free-music-discovery-with-smart-mixes-slowed-reverb-live-radio-60e40a909b43",
+              "https://github.com/asifraza-776/music-player"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://www.melodysphere.online/#website",
+            "name": "MelodySphere",
+            "url": "https://www.melodysphere.online/",
+            "publisher": {
+              "@id": "https://www.melodysphere.online/#organization"
+            },
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "https://www.melodysphere.online/?q={search_term_string}#search",
+              "query-input": "required name=search_term_string"
+            }
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://www.melodysphere.online/#webapp",
+            "name": "MelodySphere",
+            "alternateName": "MelodySphere Music Streaming App",
+            "url": "https://www.melodysphere.online/",
+            "image": "https://www.melodysphere.online/icon-512.png?v=2",
+            "applicationCategory": "MusicApplication",
+            "operatingSystem": "Web, Android, iOS",
+            "publisher": {
+              "@id": "https://www.melodysphere.online/#organization"
+            },
+            "sameAs": [
+              "https://www.producthunt.com/products/melodysphere?launch=melodysphere",
+              "https://medium.com/@asifazhar92/how-i-built-melodysphere-ad-free-music-discovery-with-smart-mixes-slowed-reverb-live-radio-60e40a909b43",
+              "https://github.com/asifraza-776/music-player"
+            ],
+            "description": "MelodySphere (melodysphere.online) is a free, ad-free music streaming web app and PWA offering smart time-of-day mixes, Bollywood, Punjabi, Bhojpuri, Bengali & Drama OSTs, 24/7 live FM radio, slowed & reverb equalizer, 8D spatial audio, fullscreen Party Mode lyrics, and shareable Lyric Quote Cards.",
+            "featureList": [
+              "Ad-free streaming across Bollywood, Punjabi, Bhojpuri, Bengali, and Drama OSTs",
+              "Smart Time-of-Day Mixes and 24/7 Live FM Radio",
+              "5-band Equalizer with Slowed + Reverb, Bass Boost, Speed Control, and 360-degree 8D Spatial Audio",
+              "Time-synced Lyrics with Fullscreen Hybrid Video & Motion Party Mode",
+              "Shareable 1080x1350 Lyric Quote Card Studio and One-Tap Offline Cache"
+            ],
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "INR"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://www.melodysphere.online/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is MelodySphere (melodysphere.online)?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "MelodySphere is a free, ad-free music streaming web app and PWA where you can stream Bollywood, Punjabi, Bhojpuri, Bengali, and Drama OST songs, explore curated Smart Mixes, and listen to 24/7 live FM radio."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does MelodySphere include an equalizer, 8D audio, and synced lyrics?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. MelodySphere includes a 5-band equalizer with Slowed + Reverb and Bass Boost presets, 360-degree 8D Spatial Audio, time-synced karaoke lyrics, fullscreen Party Mode visuals, and shareable 1080x1350 Lyric Quote Cards."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I save songs offline and sync playlists across devices?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. You can cache songs inside the app for offline playback on slow networks and sync your liked tracks and custom playlists across mobile and desktop."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is MelodySphere free on phone and laptop?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. MelodySphere works completely free with zero audio ads on desktop browsers, mobile browsers, installable PWAs, and Android."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
     
     <!-- Mobile & PWA Optimization -->
     <meta name="theme-color" content="#0f0c29">
@@ -47,20 +166,64 @@
     <!-- Immediate History Guard to catch back press on fresh app load -->
     <script>
         try {
-            var path = window.location.pathname + window.location.search;
-            var rawHash = (window.location.hash || '').replace('#', '');
-            var validViews = ['explore', 'search', 'charts', 'library'];
-            var initialView = validViews.indexOf(rawHash) !== -1 ? rawHash : 'explore';
-            var hash = '#' + initialView;
-            window.history.replaceState({ view: 'explore', isBase: true, isRoot: true }, '', path);
-            window.history.pushState({ view: initialView, modal: null, isGuard: true }, '', hash);
+            if (!/googlebot|google-inspectiontool|bingbot|crawler|spider/i.test(navigator.userAgent || '')) {
+                var path = window.location.pathname + window.location.search;
+                var rawHash = (window.location.hash || '').replace('#', '');
+                var validViews = ['explore', 'search', 'charts', 'library'];
+                var initialView = validViews.indexOf(rawHash) !== -1 ? rawHash : 'explore';
+                var hash = '#' + initialView;
+                window.history.replaceState({ view: 'explore', isBase: true, isRoot: true }, '', path);
+                window.history.pushState({ view: initialView, modal: null, isGuard: true }, '', hash);
+            }
         } catch (e) {}
     </script>
-  <script type="module" crossorigin src="/assets/index-CJjgfYQs.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-DOgmXbgi.css">
+  <script type="module" crossorigin src="/assets/index-DWQZNLQ-.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-Sm4dsexC.css">
 </head>
 
 <body>
-    <div id="root"></div>
+    <div id="root">
+      <header class="navbar">
+        <div class="container navbar-container">
+          <div class="logo-row">
+            <div class="logo">MelodySphere</div>
+            <nav class="nav-links" aria-label="Main navigation">
+              <a class="nav-btn active" href="/#explore">Explore</a>
+              <a class="nav-btn" href="/#search">Search</a>
+              <a class="nav-btn" href="/#charts">Charts</a>
+              <a class="nav-btn" href="/#library">Library</a>
+            </nav>
+          </div>
+        </div>
+      </header>
+      <main class="container">
+        <section class="hero">
+          <h1>Discover Amazing Music</h1>
+          <p>Search for artists, explore top tracks, albums, playlists, and enjoy ad-free music streaming with MelodySphere.</p>
+        </section>
+        <section class="about-features-strip">
+          <div class="about-feature-card">
+            <h2>Time-of-Day Smart Mixes</h2>
+            <p>Curated Morning Fresh, Afternoon Energy, Evening Drive, and Late Night Chill mixes blended across Bollywood, Punjabi, Bhojpuri, Bengali, Reels hits, and Drama OSTs.</p>
+          </div>
+          <div class="about-feature-card">
+            <h2>Slowed + Reverb &amp; 5-Band Equalizer</h2>
+            <p>Customize playback speed and audio presets including Bass Boost, Vocal, Night Drive, and Slowed + Reverb right inside the player.</p>
+          </div>
+          <div class="about-feature-card">
+            <h2>24/7 Live FM Radio &amp; Synced Lyrics</h2>
+            <p>Tune into nonstop Desi, Lo-Fi, Chill, and Bollywood live radio stations, follow time-synced lyrics, and set a Sleep Timer.</p>
+          </div>
+          <div class="about-feature-card">
+            <h2>Offline Playback &amp; Cloud Sync</h2>
+            <p>Save playlists and liked songs in your cloud library, install as a Web App (PWA) or Android APK, and sync across devices.</p>
+          </div>
+          <div class="about-feature-card">
+            <h2>One-Tap Offline Cache</h2>
+            <p>Cache your favorite tracks locally inside the app in one tap for smooth offline listening even on low-network travel.</p>
+          </div>
+        </section>
+      </main>
+    </div>
 </body>
 </html>

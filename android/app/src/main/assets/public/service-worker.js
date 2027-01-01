@@ -1,10 +1,11 @@
-const CACHE_NAME = 'melodysphere-v105-speed-kb-to-mb-1000';
+const CACHE_NAME = 'melodysphere-v107-sharp-logo';
 const OFFLINE_PAGE = '/offline.html';
 
 const APP_SHELL = [
   '/',
   '/index.html',
   '/offline.html',
+  '/favicon.ico',
   '/favicon.svg',
   '/icon-192.png',
   '/icon-512.png',
@@ -100,5 +101,61 @@ self.addEventListener('fetch', (event) => {
   // Default fetch
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
+  );
+});
+
+// Web Push Notification Handler
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'MelodySphere Update',
+    body: 'New music is waiting for you!',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    data: { url: '/' }
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      payload = { ...payload, ...parsed };
+    } catch (e) {
+      payload.body = event.data.text() || payload.body;
+    }
+  }
+
+  const options = {
+    body: payload.body || 'Tap to listen on MelodySphere',
+    icon: payload.icon || '/icon-192.png',
+    badge: payload.badge || '/icon-192.png',
+    image: payload.image || undefined,
+    tag: payload.tag || 'melodysphere-release',
+    renotify: true,
+    vibrate: [120, 60, 120],
+    data: payload.data || { url: '/' }
+  };
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title || 'MelodySphere', options)
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification?.data || {};
+  const targetUrl = data.url || '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if ('focus' in client) {
+          client.focus();
+          client.postMessage({ type: 'MELODYSPHERE_NOTIFY_OPEN', payload: data });
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
   );
 });
